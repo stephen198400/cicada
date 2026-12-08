@@ -201,6 +201,15 @@ final class AppSettings: ObservableObject {
     @Published var autoMicOnStart: Bool {
         didSet { save() }
     }
+    @Published var hearEngine: String {
+        didSet { save() }
+    }
+    @Published var micHearEngine: String {
+        didSet { save() }
+    }
+    @Published var translateEngine: String {
+        didSet { save() }
+    }
     @Published var roomMicUID: String {
         didSet { save() }
     }
@@ -263,7 +272,10 @@ final class AppSettings: ObservableObject {
         silenceEnd = defaults.string(forKey: "silenceEnd") ?? "prompt"
         silenceMinutes = defaults.object(forKey: "silenceMinutes") as? Double ?? 10
         listenSource = ["room", "both"].contains(defaults.string(forKey: "listenSource")) ? defaults.string(forKey: "listenSource")! : "system"
-        autoMicOnStart = defaults.bool(forKey: "autoMicOnStart")
+        autoMicOnStart = defaults.object(forKey: "autoMicOnStart") as? Bool ?? true
+        hearEngine = defaults.string(forKey: "hearEngine") ?? LiveEngine.scribe.rawValue
+        micHearEngine = defaults.string(forKey: "micHearEngine") ?? LiveEngine.qwen.rawValue
+        translateEngine = defaults.string(forKey: "translateEngine") ?? "cloud"
         roomMicUID = defaults.string(forKey: "roomMicUID") ?? ""
         diagnostics = defaults.object(forKey: "diagnostics") as? Bool ?? DevBuild.isDev
         notesCapturable = defaults.bool(forKey: "notesCapturable")
@@ -327,6 +339,9 @@ final class AppSettings: ObservableObject {
         defaults.set(silenceMinutes, forKey: "silenceMinutes")
         defaults.set(listenSource, forKey: "listenSource")
         defaults.set(autoMicOnStart, forKey: "autoMicOnStart")
+        defaults.set(hearEngine, forKey: "hearEngine")
+        defaults.set(micHearEngine, forKey: "micHearEngine")
+        defaults.set(translateEngine, forKey: "translateEngine")
         defaults.set(roomMicUID, forKey: "roomMicUID")
         defaults.set(diagnostics, forKey: "diagnostics")
         defaults.set(notesCapturable, forKey: "notesCapturable")

@@ -243,6 +243,11 @@ final class AppModel: ObservableObject {
         ling.config = { [weak self] in self?.settings.aiConfig ?? AIConfig(provider: .ling, base: AIProvider.ling.base, textModel: "Ling-3.1-flash") }
         listen.translator = translator
         roomListen.translator = translator
+        let keyterms = { [weak self] () -> [String] in
+            MainActor.assumeIsolated { self?.vocabulary.terms.map(\.word) ?? [] }
+        }
+        listen.keyterms = keyterms
+        roomListen.keyterms = keyterms
         roomListen.voiceMic = voiceMic
         listen.voiceMic = voiceMic
         voiceMic.onUnitChanged = { [weak self] in
@@ -254,6 +259,7 @@ final class AppModel: ObservableObject {
             }
         }
         translator.glossary = { [weak self] in self?.notes.glossary ?? [] }
+        translator.cloudFirst = { [weak self] in self?.settings.translateEngine == "cloud" }
         translator.fixContext = { [weak self] text in self?.fixes.context(for: text) }
         translator.onFixes = { [weak self] text, edits in self?.fixes.received(text, edits) }
         fixes.onLineFixed = { [weak self] id, line in self?.lineFixed(id, line) }
@@ -392,6 +398,11 @@ final class AppModel: ObservableObject {
     func retryModel() { listen.retryModel() }
     func startCloud() { listen.startCloud(); refresh() }
     func stopCloud() { listen.stopCloud(); refresh() }
+    func hearEngineChanged() {
+        listen.hearEngineChanged()
+        roomListen.hearEngineChanged()
+        refresh()
+    }
     func declineCloud() {
         debugLog("cloud: offer declined")
         cloudDeclined = true
@@ -431,7 +442,7 @@ final class AppModel: ObservableObject {
         if fetch != modelFetch { modelFetch = fetch }
         if !listen.isRunning { cloudDeclined = false }
         let cloudNow = CloudState(service: listen.cloudService, offered: listen.offersCloud && !cloudDeclined,
-                                  listening: listen.cloudListening, back: listen.cloudBack?.name)
+                                  listening: listen.cloudListening && !listen.liveListening, back: listen.cloudBack?.name)
         if cloudNow != cloud { cloud = cloudNow }
         if listen.identifyingLanguage != identifyingLanguage { identifyingLanguage = listen.identifyingLanguage }
         checkProblem()
@@ -1562,7 +1573,7 @@ final class AppModel: ObservableObject {
         }
         if settings.speakerVoices, let samples = seg.voiceSamples, seg.text.filter(\.isLetter).count >= 2 {
             heldJoin = (seg, t, nil)
-            speakers.voice(of: samples) { [weak self] assignment in self?.heardVoice(seg, assignment) }
+            speakers.voice(of: samples, hint: seg.speaker) { [weak self] assignment in self?.heardVoice(seg, assignment) }
             return
         }
         join(seg, onto: prev)
@@ -1631,7 +1642,7 @@ final class AppModel: ObservableObject {
         lastHeard = (kept, id)
         if tag, settings.speakerVoices, let samples = seg.voiceSamples, seg.text.filter(\.isLetter).count >= 2 {
             voicePending.insert(id)
-            speakers.tag(lineID: id, samples: samples) { [weak self] in self?.voicePending.remove(id) }
+            speakers.tag(lineID: id, samples: samples, hint: seg.speaker) { [weak self] in self?.voicePending.remove(id) }
         }
         heardWords()
     }

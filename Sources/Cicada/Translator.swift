@@ -140,8 +140,156 @@ final class TranslationService {
 
     var onDraft: ((Double, Bool) -> Void)?
 
-    func translate(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace? = nil) async -> String? {
+    private var localService: (base: URL, key: String, model: String)? {
+        let c = ling.config()
+        guard ling.usable, c.provider.id == .custom, let base = c.base, AIProvider.isNearby(base.absoluteString),
+              let key = ling.key else { return nil }
+        return (base, key, c.textModel)
+    }
+
+    var cloudFirst: () -> Bool = { false }
+    private var cloudFailures = 0
+    private var cloudPausedUntil = Date.distantPast
+    private var cloudKey: String? {
+        guard cloudFirst(), Date() >= cloudPausedUntil else { return nil }
+        return AIKey.read("dashscope")
+    }
+    var fastPath: Bool { localService != nil || (cloudFirst() && AIKey.read("dashscope") != nil) }
+
+    nonisolated static func cloudLanguage(_ code: String) -> String {
+        code == "zh-CN" ? "Chinese" : englishName(code)
+    }
+
+    nonisolated static func cloudTerms(_ words: [String], in text: String) -> [[String: String]] {
+        let lower = text.lowercased()
+        var out: [[String: String]] = []
+        for line in words {
+            let word = (line.components(separatedBy: " (heard as ").first ?? line).trimmingCharacters(in: .whitespaces)
+            guard !word.isEmpty, lower.contains(word.lowercased()), !out.contains(where: { $0["source"] == word }) else { continue }
+            out.append(["source": word, "target": word])
+            if out.count == 20 { break }
+        }
+        return out
+    }
+
+    private func viaCloud(_ text: String, target: String, key: String, timeout: TimeInterval) async -> (String?, String) {
+        var options: [String: Any] = ["source_lang": "auto", "target_lang": Self.cloudLanguage(target)]
+        let terms = Self.cloudTerms(fixContext?(text)?.words ?? [], in: text)
+        if !terms.isEmpty { options["terms"] = terms }
+        var request = URLRequest(url: URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let body: [String: Any] = ["model": "qwen-mt-flash", "messages": [["role": "user", "content": text]],
+                                   "translation_options": options]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        var failure = "error"
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
+               let out = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !out.isEmpty {
+                cloudFailures = 0
+                return (out, "")
+            }
+            failure = "http\(status)"
+        } catch {
+            failure = (error as? URLError)?.code == .timedOut ? "timeout" : "network"
+        }
+        cloudFailures += 1
+        if cloudFailures >= 2 {
+            cloudPausedUntil = Date().addingTimeInterval(20)
+            debugLog("translate qwen-mt: \(failure) twice, pausing 20 s")
+        }
+        return (nil, failure)
+    }
+
+    private func fast(_ text: String, source: String, target: String, kind: Kind, before: [String]) async -> FastResult {
+        var result = FastResult()
+        if let key = cloudKey {
+            let started = Date()
+            let (out, failure) = await viaCloud(text, target: target, key: key, timeout: kind == .draft ? 1.5 : 2)
+            result.attempts.append(.init(provider: "qwen-mt", seconds: Date().timeIntervalSince(started), failure: out == nil ? failure : nil))
+            if let out {
+                result.text = out
+                return result
+            }
+        }
+        if kind == .draft, let service = localService {
+            result.text = await draftLocally(text, source: source, target: target, before: before, service: service)
+            if result.text != nil { result.attempts.append(.init(provider: ling.provider.id.rawValue, seconds: 0, failure: nil)) }
+        }
+        return result
+    }
+
+    struct FastResult {
+        var text: String?
+        var attempts: [TranslateAttempt] = []
+    }
+
+    private var memo: [(key: String, task: Task<FastResult, Never>)] = []
+
+    nonisolated static func memoKey(_ text: String, target: String) -> String {
+        target + ":" + text.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private func draftLocally(_ text: String, source: String, target: String, before: [String],
+                              service: (base: URL, key: String, model: String)) async -> String? {
+        let from = source == "auto" ? "the spoken language" : Self.englishName(source)
+        var prompt = """
+        You translate live meeting subtitles from \(from) into \(Self.englishName(target)).
+        Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question.
+        """
+        if let words = fixContext?(text)?.words, !words.isEmpty {
+            prompt += "\nThe user's word list (spellings to use): " + words.joined(separator: "; ")
+        }
+        if !before.isEmpty { prompt += "\nLines just before:\n" + before.joined(separator: "\n") }
+        prompt += "\nDraft: the speaker is still talking.\nSubtitle: " + text
+        var request = URLRequest(url: service.base.appendingPathComponent("chat/completions"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 3
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(service.key)", forHTTPHeaderField: "Authorization")
+        let body: [String: Any] = ["model": service.model, "stream": false, "max_tokens": 300,
+                                   "messages": [["role": "system", "content": prompt], ["role": "user", "content": "Translate."]]]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
+              let out = message["content"] as? String else { return nil }
+        return Self.cleanTranslation(out, target: target)
+    }
+
+    func translate(_ text: String, source: String, target: String, kind: Kind, trace: TranslateTrace? = nil,
+                   before: [String] = []) async -> String? {
         if source == target { return text }
+        if kind == .draft || kind == .sentence, fastPath {
+            let key = Self.memoKey(text, target: target)
+            let started = Date()
+            let reused = memo.first(where: { $0.key == key })
+            let task = reused?.task ?? Task { await self.fast(text, source: source, target: target, kind: kind, before: before) }
+            if reused == nil {
+                memo.append((key, task))
+                if memo.count > 12 { memo.removeFirst(memo.count - 12) }
+            }
+            let result = await task.value
+            if let out = result.text {
+                if kind == .draft {
+                    onDraft?(Date().timeIntervalSince(started), true)
+                } else {
+                    let via = result.attempts.last?.provider ?? "draft"
+                    trace?.attempts.append(.init(provider: reused == nil ? via : via + "-draft",
+                                                 seconds: Date().timeIntervalSince(started), failure: nil))
+                    debugLog("translate via=\(reused == nil ? via : via + "-draft") kind=\(kind)")
+                    health.sentencesUntranslated = false
+                }
+                return out
+            }
+            if reused == nil { trace?.attempts.append(contentsOf: result.attempts.filter { $0.failure != nil }) }
+        }
         if kind == .draft, googleOff { return nil }
         if kind == .draft, let onDraft {
             let started = Date()

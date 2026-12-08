@@ -326,6 +326,7 @@ final class SpeakerTagger {
     private nonisolated(unsafe) var clusterer = VoiceClusterer()
     private nonisolated(unsafe) var voiceProfiles: [Int: UUID] = [:]
     private nonisolated(unsafe) var suggestedVoices: Set<Int> = []
+    private nonisolated(unsafe) var hinted: [String: Int] = [:]
     var profiles: SpeakerProfileStore?
     var policy = SpeakerMatchPolicy()
     var onVoice: ((_ lineID: String, _ voice: Int) -> Void)?
@@ -337,6 +338,7 @@ final class SpeakerTagger {
             clusterer = VoiceClusterer()
             voiceProfiles = [:]
             suggestedVoices = []
+            hinted = [:]
         }
     }
 
@@ -357,8 +359,8 @@ final class SpeakerTagger {
         }
     }
 
-    func tag(lineID: String, samples: [Float], done: @escaping @MainActor () -> Void = {}) {
-        voice(of: samples) { [weak self] assignment in
+    func tag(lineID: String, samples: [Float], hint: String? = nil, done: @escaping @MainActor () -> Void = {}) {
+        voice(of: samples, hint: hint) { [weak self] assignment in
             if let voice = assignment.voice { self?.onVoice?(lineID, voice) }
             if let voice = assignment.voice, let match = assignment.match {
                 if match.kind == .auto { self?.onProfile?(lineID, voice, match) }
@@ -368,11 +370,16 @@ final class SpeakerTagger {
         }
     }
 
-    func voice(of samples: [Float], _ done: @escaping @MainActor (SpeakerAssignment) -> Void) {
+    func voice(of samples: [Float], hint: String? = nil, _ done: @escaping @MainActor (SpeakerAssignment) -> Void) {
         let seconds = Double(samples.count) / 16000
         let profiles = profiles
         let policy = policy
         queue.async { [self] in
+            if let hint, let known = hinted[hint] {
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(SpeakerAssignment(voice: known, match: nil)) } }
+                if seconds >= 1, let embedding = model.flatMap({ $0.embed(samples) }) { clusterer.adopt(embedding, into: known) }
+                return
+            }
             if model == nil, !loadFailed {
                 do { model = try Voiceprints.load() } catch {
                     loadFailed = true
@@ -415,6 +422,15 @@ final class SpeakerTagger {
                 matched = nil
             }
             if let match = matched, match.kind == .suggested, let v = voice { suggestedVoices.insert(v) }
+            if let hint, let v = voice {
+                let session = hint.split(separator: "|").first ?? ""
+                let taken = hinted.contains { $0.value == v && $0.key.hasPrefix(session + "|") }
+                if taken, seconds >= 1, voiceProfiles[v] == nil, let fresh = clusterer.seed(embedding) {
+                    voice = fresh
+                    matched = nil
+                }
+                if let v = voice { hinted[hint] = v }
+            }
             let assignment = SpeakerAssignment(voice: voice, match: matched)
             DispatchQueue.main.async { MainActor.assumeIsolated { done(assignment) } }
         }

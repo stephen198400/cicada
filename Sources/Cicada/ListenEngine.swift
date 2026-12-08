@@ -13,6 +13,7 @@ struct Segment {
     var cut = false
     var split = false
     var refining = false
+    var speaker: String? = nil
 }
 
 @MainActor
@@ -73,7 +74,20 @@ final class ListenEngine {
         Recognition.serverPreferred && !serverFellBack && translator?.ling.transcribes == true
     }
     private(set) var cloudBack: (name: String, at: Date)?
+    var keyterms: (() -> [String])?
+    private var live: LiveEngine?
+    var liveListening: Bool { live != nil }
+    private var liveFailures = 0
+    private var liveFellBack = false
+    private var liveLost: (at: Date, unsettled: Double)?
+    private var liveEngine: LiveEngine? {
+        guard !liveFellBack, !Recognition.cloudOnly,
+              let engine = LiveEngine(rawValue: role == .room ? settings.micHearEngine : settings.hearEngine),
+              engine != .local, engine.key != nil else { return nil }
+        return engine
+    }
     var cloudService: String? {
+        if let live { return live.name }
         guard let ling = translator?.ling, ling.hearsAudio || ling.transcribes else { return nil }
         return ling.config().provider.name
     }
@@ -286,6 +300,10 @@ final class ListenEngine {
         cloud = nil
         cloudBack = nil
         serverFellBack = false
+        live = nil
+        liveFailures = 0
+        liveFellBack = false
+        liveLost = nil
         startedAt = Date()
         updateHold()
         debugLog("listen start mode=\(sourceMode) target=\(resolvedTarget)")
@@ -329,6 +347,7 @@ final class ListenEngine {
         isRunning = false
         generation += 1
         cloud = nil
+        live = nil
         cloudBack = nil
         tickTimer?.invalidate()
         tickTimer = nil
@@ -553,6 +572,13 @@ final class ListenEngine {
     }
 
     private func switchTranscriber(to lang: Lang, replaySeconds: Double = 0) async {
+        if let engine = liveEngine {
+            guard isRunning else { return }
+            if case .fixed = sourceMode { activeLang = lang } else if activeLang == nil { activeLang = lang }
+            startLive(engine)
+            return
+        }
+        live = nil
         if Recognition.cloudOnly || serverHears {
             guard isRunning else { return }
             if case .fixed = sourceMode { activeLang = lang } else if activeLang == nil { activeLang = lang }
@@ -723,6 +749,7 @@ final class ListenEngine {
             seg.split = splitAt != nil
             cutAsked = false
             seg.refining = refiner != nil
+            seg.speaker = result.speaker.map { "\(role)-\(gen)|\($0)" }
             if refiner != nil { settled(refiner!.emitted(id: seg.id, start: seg.start, end: seg.end, text: seg.text)) }
             if settings.speakerVoices {
                 seg.voiceSamples = router.voiceSamples(from: start, to: end)
@@ -992,6 +1019,102 @@ final class ListenEngine {
 
     // MARK: Listening through the service
 
+    func hearEngineChanged() {
+        liveFellBack = false
+        liveFailures = 0
+        guard isRunning, liveEngine != live, let lang = activeLang ?? cloud?.replaced.lang else { return }
+        debugLog("live: engine changed to \(settings.hearEngine)")
+        live = nil
+        cloud = nil
+        Task { await switchTranscriber(to: lang) }
+    }
+
+    private func startLive(_ engine: LiveEngine) {
+        if live == engine, (recognizer as? LiveStream)?.engine == engine { return }
+        guard let key = engine.key else { return }
+        let replay = liveLost.map { min(12, $0.unsettled + Date().timeIntervalSince($0.at) + 0.5) }
+            ?? (live == nil && recognizer == nil ? 10.0 : 0)
+        liveLost = nil
+        debugLog("live: \(engine.rawValue) on, replay \(Int(replay)) s")
+        let replaced = cloud?.replaced ?? (lang: activeLang, confirmed: languageConfirmed)
+        generation += 1
+        let gen = generation
+        router.detach()
+        resultsTask?.cancel()
+        resultsTask = nil
+        if let old = recognizer {
+            recognizer = nil
+            Task { await old.cancel() }
+        }
+        live = engine
+        cloud = CloudSession(replaced: replaced, awaiting: nil, via: (translator?.ling.provider.id, false))
+        unconfirmed = []
+        segments.removeAll()
+        volatileText = ""
+        volatileSentence = nil
+        carry = nil
+        seenBoundaries = []
+        pendingSplit = nil
+        volatileTranslation = ""
+        lastVolatileSent = ""
+        detection.clearMismatch()
+        modelProblem = nil
+        let stream = LiveStream(engine: engine, key: key, keyterms: keyterms?() ?? [])
+        router.attach(stream, replaySeconds: replay)
+        recognizer = stream
+        resultsTask = Task { [weak self] in
+            do {
+                for try await piece in stream.results {
+                    guard let self else { return }
+                    self.liveFailures = 0
+                    var heard = piece
+                    heard.language = self.liveLanguage(piece.language)
+                    self.handle(heard, generation: gen)
+                }
+                self?.liveFailed(LiveFailure(message: "closed"), generation: gen)
+            } catch {
+                self?.liveFailed(error, generation: gen)
+            }
+        }
+        setStatus(L("\(engine.name) 在听"))
+        onStateChange?()
+    }
+
+    private func liveLanguage(_ code: String?) -> String? {
+        guard let code else { return nil }
+        let now = activeLang?.code ?? ""
+        if code == "en" { return now.isEmpty || ["zh", "ja", "ko"].contains(where: now.hasPrefix) ? "en" : nil }
+        if code.hasPrefix("zh"), now.hasPrefix("zh") { return nil }
+        return code
+    }
+
+    private func liveFailed(_ error: Error, generation gen: Int) {
+        guard gen == generation, isRunning, let engine = live, !(error is CancellationError) else { return }
+        liveFailures += 1
+        debugLog("live: \(engine.rawValue) failed (\(liveFailures)): \(error)")
+        let settled = segments.last(where: { $0.clock == gen })?.end ?? 0
+        if liveLost == nil { liveLost = (Date(), max(0, min(10, router.fedSeconds() - settled))) }
+        router.detach()
+        recognizer = nil
+        let lang = activeLang ?? cloud?.replaced.lang
+        if liveFailures >= 3 {
+            liveFellBack = true
+            live = nil
+            cloud = nil
+            setStatus(L("\(engine.name) 连不上 · 字幕改用本机识别"))
+            guard let lang else { return }
+            Task { await switchTranscriber(to: lang) }
+            return
+        }
+        setStatus(L("\(engine.name) 断开了，正在重连"))
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(liveFailures)) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isRunning, gen == self.generation, let lang else { return }
+                Task { await self.switchTranscriber(to: lang) }
+            }
+        }
+    }
+
     func startCloud() {
         guard isRunning, !cloudListening, cloudService != nil, let translator else { return }
         let awaiting = downloading?.lang ?? modelProblem?.lang
@@ -1063,7 +1186,7 @@ final class ListenEngine {
     }
 
     func stopCloud() {
-        guard let back = cloud?.replaced, !Recognition.cloudOnly else { return }
+        guard live == nil, let back = cloud?.replaced, !Recognition.cloudOnly else { return }
         let lang = back.lang ?? activeLang
         debugLog("cloud: off, back to \(lang?.locale ?? "nothing")")
         cloud = nil
@@ -1076,7 +1199,7 @@ final class ListenEngine {
     }
 
     func aiServiceChanged() {
-        guard let via = cloud?.via else { return }
+        guard live == nil, let via = cloud?.via else { return }
         let provider = translator?.ling.provider.id
         guard provider != via.provider || (via.server && !Recognition.serverPreferred) else { return }
         debugLog("cloud: the AI service changed (\(via.provider?.rawValue ?? "?") → \(provider?.rawValue ?? "?")), back to this Mac")
@@ -1159,7 +1282,8 @@ final class ListenEngine {
                    kind: TranslationService.Kind = .sentence, trace: TranslateTrace? = nil) async -> String? {
         let target = target ?? resolvedTarget
         if source == target { return text }
-        let out = await translator?.translate(text, source: source, target: target, kind: kind, trace: trace)
+        let before = kind == .draft ? segments.suffix(2).map(\.text) : []
+        let out = await translator?.translate(text, source: source, target: target, kind: kind, trace: trace, before: before)
         let coming = kind == .draft && translator?.ling.usable == true
         if out == nil, !coming, segments.allSatisfy({ $0.translation == nil }) && volatileTranslation.isEmpty {
             onSubtitle?(shownDraft.isEmpty ? (segments.last?.text ?? "") : shownDraft, L("翻译暂不可用"))
@@ -1370,6 +1494,7 @@ final class ListenEngine {
         Task { [weak self] in
             guard let self else { return }
             let out = await self.translate(text, source: source, kind: .draft)
+            if self.live != nil, self.translator?.fastPath == true { self.translateVolatile() }
             self.volatileInFlight = false
             guard let out, self.isRunning, epoch == self.volatileEpoch else { return }
             self.volatileTranslation = out
