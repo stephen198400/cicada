@@ -107,6 +107,7 @@ final class ListenEngine {
     private var askShown = false
 
     private var audioTap: AudioSource?
+    var audioSourceOverride: (() -> AudioSource)?
     var roomDevice: (() -> OutputDevice?)?
     private var roomMuted = false
     private var startedAt = Date()
@@ -333,8 +334,13 @@ final class ListenEngine {
                                             systemLanguages: systemLanguages, mine: mine)
         }
         setStatus(audioTap == nil ? L("等你允许使用麦克风") : L("正在听"))
-        Task { await switchTranscriber(to: initial) }
-        fetchSecondModel(besides: initial)
+        if let engine = liveEngine {
+            if case .fixed = sourceMode { activeLang = initial } else if activeLang == nil { activeLang = initial }
+            startLive(engine)
+        } else {
+            Task { await switchTranscriber(to: initial) }
+            fetchSecondModel(besides: initial)
+        }
     }
 
     private(set) var heardSpeech = false
@@ -382,7 +388,7 @@ final class ListenEngine {
         guard isRunning else { return }
         audioTap?.stop()
         audioTap = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.isRunning else { return }
                 if self.startTap() { self.setStatus(L("正在听")) }
@@ -394,6 +400,14 @@ final class ListenEngine {
     private func startTap() -> Bool {
         audioTap?.stop()
         audioTap = nil
+        if let make = audioSourceOverride {
+            let src = make()
+            let router = self.router
+            src.onAudio = { pcm in router.push(pcm) }
+            try? src.start()
+            audioTap = src
+            return true
+        }
         let room = role == .room || settings.listensToRoom
         router.setRoomGate(room)
         if room { return startRoomMic() }
@@ -709,7 +723,7 @@ final class ListenEngine {
         if !text.isEmpty { lastWordsAt = Date(); onWords?() }
         if result.isFinal {
             text = HeardText.clean(text)
-            let fuller = HeardText.fuller(final: text, draft: sentenceCutHead ?? volatileText)
+            let fuller = liveListening ? text : HeardText.fuller(final: text, draft: sentenceCutHead ?? volatileText)
             let splitAt = pendingSplit
             pendingSplit = nil
             sentenceCutHead = nil
@@ -755,13 +769,13 @@ final class ListenEngine {
                 seg.voiceSamples = router.voiceSamples(from: start, to: end)
             }
             nextSegmentID += 1
-            let ago = router.fedSeconds() - end
+            let fedNow = router.fedSeconds()
+            let ago = fedNow - end
             finalTiming[seg.id] = (Date(), ago.isFinite && ago >= 0 && ago < 30 ? ago : nil)
             if finalTiming.count > 40, let oldest = finalTiming.keys.min() { finalTiming[oldest] = nil }
             var shown = seg
             shown.voiceSamples = nil
             segments.append(shown)
-            if segments.count > 30 { segments.removeFirst(segments.count - 30) }
             if segments.count > 8 { segments.removeFirst(segments.count - 8) }
             volatileTranslation = ""
             lastVolatileSent = ""
@@ -769,7 +783,7 @@ final class ListenEngine {
             let duration = max(0, end - start)
             let spoken = duration.isFinite ? duration : 0
             if recordable {
-                let since = router.fedSeconds() - seg.start
+                let since = fedNow - seg.start
                 onFinal?(seg, since.isFinite && since > spoken + 5 ? since : spoken)
             } else {
                 unconfirmed.append((seg, Date(), spoken))
@@ -789,11 +803,13 @@ final class ListenEngine {
         } else {
             if firstHeardAt == nil, text.contains(where: \.isLetter) { firstHeardAt = Date() }
             if volatileText.isEmpty { volatileStartedAt = Date(); volatileStartClock = router.fedSeconds() }
-            if text != volatileText { volatileChangedAt = Date() }
+            let changed = text != volatileText
+            if changed { volatileChangedAt = Date() }
             if HeardText.endsSentence(text) { volatileSentence = (text, result.end) }
             volatileText = text
-            noteBoundaries(at: result.end)
+            if live != .qwen, shownDraft.count >= 18 { noteBoundaries(at: result.end) }
             checkForeignLetters(text)
+            if changed, translator?.fastPath == true { translateVolatile() }
         }
         renderSubtitles()
     }
@@ -1107,7 +1123,8 @@ final class ListenEngine {
             return
         }
         setStatus(L("\(engine.name) 断开了，正在重连"))
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double(liveFailures)) { [weak self] in
+        let backoff = liveFailures == 1 ? 0.15 : 0.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + backoff) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.isRunning, gen == self.generation, let lang else { return }
                 Task { await self.switchTranscriber(to: lang) }
@@ -1260,9 +1277,13 @@ final class ListenEngine {
                 self.translateVolatile()
                 self.maybeDetectLanguage()
                 if self.ticks % 20 == 0 { self.checkDictation() }
-                if let back = self.cloudBack, Date().timeIntervalSince(back.at) > 6 { self.cloudBack = nil }
+                var backExpired = false
+                if let back = self.cloudBack, Date().timeIntervalSince(back.at) > 6 {
+                    self.cloudBack = nil
+                    backExpired = true
+                }
                 let ask = self.asksLanguage
-                if ask != self.askShown || !self.downloads.isEmpty || self.cloudListening || self.cloudBack != nil {
+                if ask != self.askShown || !self.downloads.isEmpty || backExpired {
                     if ask != self.askShown { debugLog("language ask \(ask ? "shown" : "hidden")") }
                     let flipped = ask != self.askShown
                     self.askShown = ask
@@ -1425,7 +1446,7 @@ final class ListenEngine {
     }
 
     private func maybeCutSentence() {
-        guard isRunning, !cutting, let recognizer, !volatileText.isEmpty, volatileText != lastCut,
+        guard isRunning, !cutting, live != .qwen, let recognizer, !volatileText.isEmpty, volatileText != lastCut,
               (pendingSplit == nil && !cutAsked) || Date().timeIntervalSince(cutAskedAt) > 2 else { return }
         let cjk = joiner(for: activeLang?.code ?? "") == ""
         let long = cjk ? volatileText.count >= 24 : volatileText.split(separator: " ").count >= 10
@@ -1494,11 +1515,14 @@ final class ListenEngine {
         Task { [weak self] in
             guard let self else { return }
             let out = await self.translate(text, source: source, kind: .draft)
-            if self.live != nil, self.translator?.fastPath == true { self.translateVolatile() }
             self.volatileInFlight = false
-            guard let out, self.isRunning, epoch == self.volatileEpoch else { return }
-            self.volatileTranslation = out
-            self.renderSubtitles()
+            if let out, self.isRunning, epoch == self.volatileEpoch {
+                self.volatileTranslation = out
+                self.renderSubtitles()
+            }
+            if self.translator?.fastPath == true, self.isRunning {
+                self.translateVolatile()
+            }
         }
     }
 

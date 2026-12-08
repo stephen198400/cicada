@@ -76,10 +76,11 @@ enum ScribeWire {
                                         "keyterms_update_rejected"]
 
     static func terms(_ words: [String]) -> [String] {
-        var out: [String] = [], total = 0
+        var out: [String] = [], seen: Set<String> = [], total = 0
+        out.reserveCapacity(min(words.count, 100))
         for w in words {
             let t = w.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !t.isEmpty, t.count <= 50, !out.contains(t), total + t.count <= 1000 else { continue }
+            guard !t.isEmpty, t.count <= 50, total + t.count <= 1000, seen.insert(t).inserted else { continue }
             out.append(t)
             total += t.count
             if out.count == 100 { break }
@@ -105,7 +106,13 @@ enum ScribeWire {
     }
 
     static func chunk(_ pcm: Data, commit: Bool) -> String {
-        "{\"message_type\":\"input_audio_chunk\",\"audio_base_64\":\"\(pcm.base64EncodedString())\",\"commit\":\(commit),\"sample_rate\":16000}"
+        let b64 = pcm.base64EncodedString()
+        var out = String()
+        out.reserveCapacity(b64.utf8.count + 96)
+        out.append("{\"message_type\":\"input_audio_chunk\",\"audio_base_64\":\"")
+        out.append(b64)
+        out.append(commit ? "\",\"commit\":true,\"sample_rate\":16000}" : "\",\"commit\":false,\"sample_rate\":16000}")
+        return out
     }
 
     static func parse(_ text: String) -> Event {
@@ -198,27 +205,43 @@ enum QwenWire {
 }
 
 final class LiveStream: RecognitionStream, @unchecked Sendable {
+    static let chunkSamples = 512
+    static let chunkBytes = chunkSamples * 2
+    private static let sharedSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.urlCache = nil
+        cfg.httpCookieStorage = nil
+        cfg.httpShouldSetCookies = false
+        cfg.httpMaximumConnectionsPerHost = 12
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+    private static let quietPCM = Data(count: 3200)
+    private static let quietQwenMessage = URLSessionWebSocketTask.Message.data(quietPCM)
+    private static let quietScribeMessage = URLSessionWebSocketTask.Message.string(ScribeWire.chunk(quietPCM, commit: false))
+
     let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
     let results: AsyncThrowingStream<Recognition.Piece, Error>
     let engine: LiveEngine
     private let continuation: AsyncThrowingStream<Recognition.Piece, Error>.Continuation
-    private let queue = DispatchQueue(label: "com.stephen.ear.live")
-    private let session = URLSession(configuration: .ephemeral)
+    private let queue = DispatchQueue(label: "com.stephen.ear.live", qos: .userInitiated)
     private let socket: URLSessionWebSocketTask
     private let taskID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     private var ready = false
     private var ended = false
-    private var samples: [Int16] = []
+    private var pcmBuffer = Data()
+    private var pcmOffset = 0
     private var outbox: [Data] = []
     private var sent = 0
     private var lastEnd = 0.0
     private var draft = ""
     private var commits = 0
     private var held: [(index: Int, text: String)] = []
-    private var lastAudio = Date()
+    private var lastAudio = CFAbsoluteTimeGetCurrent()
     private var pads: [(at: Int, count: Int)] = []
     private var padded = 0
     private let idle: DispatchSourceTimer
+    private var finishWaiters: [CheckedContinuation<Void, Never>] = []
 
     static func unpadded(_ seconds: Double, pads: [(at: Int, count: Int)]) -> Double {
         let at = Int(seconds * 16000)
@@ -240,8 +263,9 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
             request.setValue(key, forHTTPHeaderField: "xi-api-key")
         }
         request.timeoutInterval = 15
-        socket = session.webSocketTask(with: request)
+        socket = Self.sharedSession.webSocketTask(with: request)
         idle = DispatchSource.makeTimerSource(queue: queue)
+        pcmBuffer.reserveCapacity(16384)
         socket.resume()
         if engine == .qwen { push(.string(QwenWire.start(id: taskID))) }
         listen()
@@ -252,9 +276,11 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
 
     deinit { idle.cancel() }
 
+    private var pendingSamples: Int { (pcmBuffer.count - pcmOffset) >> 1 }
+
     private func pad() {
-        guard ready, !ended, Date().timeIntervalSince(lastAudio) > 0.3 else { return }
-        let at = sent - samples.count + padded
+        guard ready, !ended, CFAbsoluteTimeGetCurrent() - lastAudio > 0.3 else { return }
+        let at = sent - pendingSamples + padded
         if let last = pads.last, last.at + last.count == at {
             pads[pads.count - 1].count += 1600
         } else {
@@ -262,23 +288,31 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
             if pads.count > 200 { pads.removeFirst() }
         }
         padded += 1600
-        let quiet = Data(count: 3200)
-        push(engine == .qwen ? .data(quiet) : .string(ScribeWire.chunk(quiet, commit: false)))
+        push(engine == .qwen ? Self.quietQwenMessage : Self.quietScribeMessage)
     }
 
     private func real(_ seconds: Double) -> Double { Self.unpadded(seconds, pads: pads) }
 
     func append(_ buffer: AVAudioPCMBuffer) {
         guard let data = buffer.int16ChannelData, buffer.frameLength > 0 else { return }
-        let new = Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+        let count = Int(buffer.frameLength)
+        let bytes = Data(bytes: data[0], count: count * 2)
         queue.async { [self] in
             guard !ended else { return }
-            lastAudio = Date()
-            samples += new
-            sent += new.count
-            while samples.count >= 1600 {
-                frame(Array(samples.prefix(1600)))
-                samples.removeFirst(1600)
+            lastAudio = CFAbsoluteTimeGetCurrent()
+            pcmBuffer.append(bytes)
+            sent += count
+            while pcmBuffer.count - pcmOffset >= Self.chunkBytes {
+                let slice = pcmBuffer.subdata(in: pcmOffset..<(pcmOffset + Self.chunkBytes))
+                pcmOffset += Self.chunkBytes
+                frame(slice)
+            }
+            if pcmOffset == pcmBuffer.count {
+                pcmBuffer.removeAll(keepingCapacity: true)
+                pcmOffset = 0
+            } else if pcmOffset >= 16384 {
+                pcmBuffer.removeSubrange(0..<pcmOffset)
+                pcmOffset = 0
             }
         }
     }
@@ -288,18 +322,47 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
         queue.sync { commit() }
     }
 
+    private func wakeFinishersIfSettled() {
+        guard !finishWaiters.isEmpty else { return }
+        guard ended || (engine == .scribe && held.isEmpty && draft.isEmpty) else { return }
+        let waiters = finishWaiters
+        finishWaiters = []
+        for w in waiters { w.resume() }
+    }
+
     func finish() async {
-        queue.sync {
-            guard !ended, ready else { return }
-            if engine == .scribe { commit() } else {
-                frame(samples)
-                samples = []
+        let alreadySettled = queue.sync { () -> Bool in
+            guard !ended, ready else { return true }
+            if engine == .scribe {
+                commit()
+                return held.isEmpty && draft.isEmpty
+            } else {
+                let rem = pcmBuffer.count - pcmOffset
+                if rem > 0 {
+                    frame(pcmBuffer.subdata(in: pcmOffset..<pcmBuffer.count))
+                    pcmBuffer.removeAll(keepingCapacity: true)
+                    pcmOffset = 0
+                }
                 push(.string(QwenWire.finish(id: taskID)))
+                return false
             }
         }
-        for _ in 0..<20 {
-            try? await Task.sleep(for: .milliseconds(100))
-            if queue.sync(execute: { ended || (engine == .scribe && held.isEmpty && draft.isEmpty) }) { break }
+        if !alreadySettled {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                queue.async { [self] in
+                    if ended || (engine == .scribe && held.isEmpty && draft.isEmpty) {
+                        cont.resume()
+                        return
+                    }
+                    finishWaiters.append(cont)
+                    queue.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                        guard let self, !self.finishWaiters.isEmpty else { return }
+                        let waiters = self.finishWaiters
+                        self.finishWaiters = []
+                        for w in waiters { w.resume() }
+                    }
+                }
+            }
         }
         await cancel()
     }
@@ -309,8 +372,8 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
             guard !ended else { return }
             ended = true
             socket.cancel(with: .goingAway, reason: nil)
-            session.invalidateAndCancel()
             continuation.finish()
+            wakeFinishersIfSettled()
         }
     }
 
@@ -318,17 +381,17 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
 
     private func commit() {
         guard !ended, ready else { return }
-        let rest = samples.withUnsafeBufferPointer { Data(buffer: $0) }
-        samples = []
+        let rest = pcmBuffer.count > pcmOffset ? pcmBuffer.subdata(in: pcmOffset..<pcmBuffer.count) : Data()
+        pcmBuffer.removeAll(keepingCapacity: true)
+        pcmOffset = 0
         push(.string(ScribeWire.chunk(rest, commit: true)))
     }
 
-    private func frame(_ pcm: [Int16]) {
-        guard !pcm.isEmpty else { return }
-        let data = pcm.withUnsafeBufferPointer { Data(buffer: $0) }
+    private func frame(_ data: Data) {
+        guard !data.isEmpty else { return }
         guard ready else {
             outbox.append(data)
-            if outbox.count > 600 { outbox.removeFirst(outbox.count - 600) }
+            if outbox.count > 1800 { outbox.removeFirst(outbox.count - 1800) }
             return
         }
         push(engine == .qwen ? .data(data) : .string(ScribeWire.chunk(data, commit: false)))
@@ -360,8 +423,8 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
         guard !ended else { return }
         ended = true
         socket.cancel(with: .goingAway, reason: nil)
-        session.invalidateAndCancel()
         continuation.finish(throwing: error)
+        wakeFinishersIfSettled()
     }
 
     private func open() {
@@ -378,7 +441,6 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
 
     private func settle(_ text: String, start: Double, end: Double, speaker: String? = nil) {
         let from = min(start, end), to = max(from, end)
-        yield(text, final: false, start: from, end: to)
         yield(text, final: true, start: from, end: to, speaker: speaker)
         lastEnd = to
     }
@@ -395,8 +457,10 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
             commits = index + 1
             guard text.contains(where: { $0.isLetter || $0.isNumber }) else {
                 yield("", final: false, start: lastEnd, end: now)
+                wakeFinishersIfSettled()
                 return
             }
+            yield(text, final: false, start: lastEnd, end: now)
             held.append((index, text))
             queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.release(through: index, words: nil) }
         case .diarized(let index, let words): release(through: index, words: words)
@@ -417,6 +481,7 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
             }
         }
         if !draft.isEmpty { yield(draft, final: false, start: lastEnd, end: now) }
+        wakeFinishersIfSettled()
     }
 
     private func qwen(_ text: String) {
@@ -431,6 +496,7 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
         case .finished:
             ended = true
             continuation.finish()
+            wakeFinishersIfSettled()
         case .failed(let why): fail(LiveFailure(message: why))
         case .other: break
         }

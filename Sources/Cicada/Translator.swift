@@ -79,6 +79,7 @@ final class TranslationService {
     enum Kind { case draft, sentence, speak, file }
 
     let ling: LingClient
+    var session: URLSession = .shared
     var glossary: () -> [String] = { [] }
 
     struct FixContext {
@@ -186,7 +187,7 @@ final class TranslationService {
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         var failure = "error"
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 200, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
@@ -255,7 +256,7 @@ final class TranslationService {
         let body: [String: Any] = ["model": service.model, "stream": false, "max_tokens": 300,
                                    "messages": [["role": "system", "content": prompt], ["role": "user", "content": "Translate."]]]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = (root["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any],
