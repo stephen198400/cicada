@@ -17,9 +17,10 @@ struct AISettingsView: View {
     private var name: String { provider.name }
 
     @State private var open: Set<String> = []
+    @State private var keysVersion = 0
 
     var body: some View {
-        if provider.id == .custom { customPage } else { servicePage }
+        customPage
     }
 
     private var servicePage: some View {
@@ -50,8 +51,15 @@ struct AISettingsView: View {
 
     private var customPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("每样可以接不同的机器；这台 Mac 和局域网里的服务可以用 http。")
+            Text("服务可以同时接多家，下面每个用途各选各的。")
                 .font(.system(size: 12)).foregroundStyle(Palette.tertiary).fixedSize(horizontal: false, vertical: true)
+            cardTitle(L("云端服务"))
+            SettingsCard {
+                CloudKeyRow(title: "ElevenLabs", detail: L("Scribe v3 Live 语音识别"), service: "elevenlabs") { keysChanged() }
+                Divider().padding(.leading, 16)
+                CloudKeyRow(title: L("阿里云百炼"), detail: L("qwen-mt-flash 翻译、Qwen 识别"), service: "dashscope") { keysChanged() }
+            }
+            cardTitle(L("本地和其他服务（兼容 OpenAI）"))
             SettingsCard {
                 textSection
                 Divider()
@@ -59,6 +67,8 @@ struct AISettingsView: View {
                 Divider()
                 hearSection
             }
+            cardTitle(L("每个用途用哪个"))
+            purposeCard.id(keysVersion)
             SettingsCard { onlyRow }
             HStack(spacing: 6) {
                 Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
@@ -73,10 +83,60 @@ struct AISettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear {
+            if provider.id != .custom {
+                settings.aiProvider = AIProvider.Kind.custom.rawValue
+                model.applyAIService()
+            }
             syncDrafts()
             if open.isEmpty, !ling.aiCheck.passed || ling.aiCheck.slow { open = ["text"] }
         }
         .onChange(of: settings.aiProvider) { _, _ in syncDrafts(); editing = false; draft = ""; keyHint = nil }
+    }
+
+    private func cardTitle(_ text: String) -> some View {
+        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+    }
+
+    private func keysChanged() {
+        keysVersion += 1
+        model.hearEngineChanged()
+    }
+
+    private func engineName(_ engine: LiveEngine) -> String {
+        engine == .local || engine.key != nil ? engine.name : L("\(engine.name)（缺 key）")
+    }
+
+    private var purposeCard: some View {
+        SettingsCard {
+            SettingsRow(title: L("识别 · 对方"), detail: L("电脑里的声音；云端连不上时自动改用本机")) {
+                Picker("识别 · 对方", selection: $settings.hearEngine) {
+                    ForEach(LiveEngine.allCases) { Text(engineName($0)).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
+                .onChange(of: settings.hearEngine) { model.hearEngineChanged() }
+            }
+            SettingsRow(title: L("识别 · 麦克风"), detail: L("你自己说的话；选便宜的模型可以省一半云端用量")) {
+                Picker("识别 · 麦克风", selection: $settings.micHearEngine) {
+                    ForEach(LiveEngine.allCases) { Text(engineName($0)).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
+                .onChange(of: settings.micHearEngine) { model.hearEngineChanged() }
+            }
+            SettingsRow(title: L("翻译"), detail: L("qwen-mt-flash 断网或超时时，自动改用 \(settings.aiConfig.textModel) 兜底")) {
+                Picker("翻译", selection: $settings.translateEngine) {
+                    Text(AIKey.read("dashscope") != nil ? "qwen-mt-flash" : L("qwen-mt-flash（缺 key）")).tag("cloud")
+                    Text(settings.aiConfig.textModel).tag("service")
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingsRow(title: L("纪要"), detail: L("在上面“翻译和纪要”里改")) {
+                Text(settings.aiConfig.forNotes.textModel).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.secondary)
+            }
+            SettingsRow(title: L("同传声音"), detail: L("在上面“同传声音”里改"), divider: false) {
+                Text(settings.aiVoiceModels["custom"].flatMap { $0.isEmpty ? nil : $0 } ?? L("本机"))
+                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.secondary)
+            }
+        }
     }
 
     private func sectionHeader(_ id: String, title: String, detail: String, dot: Color, trailing: String?,
@@ -387,7 +447,7 @@ struct AISettingsView: View {
             Circle().fill(!own ? Palette.ok : hear?.ok == true ? Palette.ok : hear == nil ? Color(white: 0.75) : Palette.error)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text("语音识别").font(.system(size: 13)).foregroundStyle(Palette.ink)
+                Text("语音识别（选“本机”时）").font(.system(size: 13)).foregroundStyle(Palette.ink)
                 Text(own ? L("会议的声音会发到 \(host)；连不上时用本机") : L("更快，不花钱，声音不出这台 Mac"))
                     .font(.system(size: 11)).foregroundStyle(Palette.tertiary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
@@ -992,6 +1052,52 @@ struct ModelPicker: View {
     private func commitTyped() {
         let t = typed.trimmingCharacters(in: .whitespaces)
         if t != value { onPick(t) }
+    }
+}
+
+private struct CloudKeyRow: View {
+    let title: String
+    let detail: String
+    let service: String
+    let onChange: () -> Void
+    @State private var key: String?
+    @State private var draft = ""
+    @State private var editing = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(key == nil ? Color(white: 0.75) : Palette.ok).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13)).foregroundStyle(Palette.ink)
+                Text(detail).font(.system(size: 11)).foregroundStyle(Palette.tertiary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let key, !editing {
+                Text(AIKey.masked(key)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Palette.secondary).lineLimit(1).fixedSize()
+                SoftButton(L("更换")) { draft = ""; editing = true }
+                SoftButton(L("移除")) { AIKey.remove(service); self.key = nil; onChange() }
+            } else {
+                SecureField(L("粘贴 key"), text: $draft)
+                    .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
+                    .padding(.horizontal, 10).frame(width: 200, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Palette.line, lineWidth: 1))
+                    .onSubmit(save)
+                SoftButton(L("保存"), dark: true, action: save)
+                if key != nil { SoftButton(L("取消")) { editing = false } }
+            }
+        }
+        .padding(.horizontal, 16).frame(minHeight: 52)
+        .onAppear { key = AIKey.read(service) }
+    }
+
+    private func save() {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, AIKey.save(t, service) else { return }
+        key = t
+        draft = ""
+        editing = false
+        onChange()
     }
 }
 

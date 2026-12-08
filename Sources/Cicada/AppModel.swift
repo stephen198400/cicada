@@ -425,7 +425,6 @@ final class AppModel: ObservableObject {
         await listen.refreshInstalledLocales()
         refresh()
         if settings.hearsRoom { settings.listenSource = "system" }
-        start()
         if settings.speakEnabled { enableSpeaking(true) }
     }
 
@@ -2133,6 +2132,7 @@ final class AppModel: ObservableObject {
             w.isReleasedWhenClosed = false
             w.center()
             w.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.async { [weak w] in w?.makeFirstResponder(nil) }
         case "noteEdit", "noteSave":
             let p = arg.split(separator: "=", maxSplits: 1).map(String.init)
             guard p.count == 2 else { noteEdit = nil; break }
@@ -2505,6 +2505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         NSApp.setActivationPolicy(.regular)
         mainWindow?.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { [weak self] in self?.mainWindow?.makeFirstResponder(nil) }
         NSApp.activate()
     }
 
@@ -2527,6 +2528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         model.refreshOutputs()
         NSApp.setActivationPolicy(.regular)
         settingsWindow?.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { [weak self] in self?.settingsWindow?.makeFirstResponder(nil) }
         NSApp.activate()
     }
 

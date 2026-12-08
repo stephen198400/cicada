@@ -409,7 +409,6 @@ struct SettingsView: View {
             HStack {
                 Text(model.settingsSection.title).font(.system(size: 20, weight: .bold)).foregroundStyle(Palette.ink)
                 Spacer()
-                if model.settingsSection == .ai { AIServiceMenu(model: model, settings: settings) }
                 if model.settingsSection == .speak {
                     Toggle("把我说的翻译给对方", isOn: Binding(get: { settings.speakEnabled }, set: { model.enableSpeaking($0) }))
                         .toggleStyle(.switch).labelsHidden().tint(Palette.ink)
@@ -695,31 +694,6 @@ struct SettingsView: View {
                 SettingsRow(title: L("保存会议录音"), detail: L("只存在这台 Mac 上")) {
                     Toggle("保存会议录音", isOn: $settings.recordAudio)
                         .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
-                }
-                SettingsRow(title: L("语音识别模型"), detail: L("云端模型边听边出字；连不上时自动改用本机")) {
-                    Picker("语音识别模型", selection: $settings.hearEngine) {
-                        ForEach(LiveEngine.allCases) { engine in
-                            Text(engine == .local || engine.key != nil ? engine.name : L("\(engine.name)（缺 key）")).tag(engine.rawValue)
-                        }
-                    }
-                    .labelsHidden().fixedSize()
-                    .onChange(of: settings.hearEngine) { model.hearEngineChanged() }
-                }
-                SettingsRow(title: L("麦克风用的识别模型"), detail: L("你自己说的话；选便宜的模型可以省一半云端用量")) {
-                    Picker("麦克风用的识别模型", selection: $settings.micHearEngine) {
-                        ForEach(LiveEngine.allCases) { engine in
-                            Text(engine == .local || engine.key != nil ? engine.name : L("\(engine.name)（缺 key）")).tag(engine.rawValue)
-                        }
-                    }
-                    .labelsHidden().fixedSize()
-                    .onChange(of: settings.micHearEngine) { model.hearEngineChanged() }
-                }
-                SettingsRow(title: L("翻译模型"), detail: L("qwen-mt-flash 断网或超时时，自动改用 \(settings.aiConfig.textModel) 兜底")) {
-                    Picker("翻译模型", selection: $settings.translateEngine) {
-                        Text(AIKey.read("dashscope") != nil ? "qwen-mt-flash" : L("qwen-mt-flash（缺 key）")).tag("cloud")
-                        Text(settings.aiConfig.textModel).tag("service")
-                    }
-                    .labelsHidden().fixedSize()
                 }
                 SettingsRow(title: L("开始听时打开麦克风"), detail: L("关掉后只听电脑声音；开会时再手动打开")) {
                     Toggle("开始听时打开麦克风", isOn: $settings.autoMicOnStart)
