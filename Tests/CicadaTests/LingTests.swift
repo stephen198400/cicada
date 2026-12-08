@@ -52,9 +52,10 @@ final class LingStub: URLProtocol, @unchecked Sendable {
         AIKey.folderOverride = folder
     }
 
-    private func client() -> LingClient {
+    private func client(spacingScale: Double = 0.02) -> LingClient {
         AIKey.save("sk-test-0000000000")
         let ling = LingClient()
+        ling.spacingScale = spacingScale
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [LingStub.self]
         ling.session = URLSession(configuration: config)
@@ -190,9 +191,9 @@ final class LingStub: URLProtocol, @unchecked Sendable {
             if first { first = false; return (429, "{}") }
             return (200, LingStub.chatReply("ORIGINAL: hi\nTRANSLATION: 你好"))
         }
-        let ling = client()
+        let ling = client(spacingScale: 0.05)
         async let heard = ling.chat(content: "x", instruction: "Hear.", priority: .translate, audio: Data([0, 1]))
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(15))
         await #expect(throws: LingClient.Failure.rateLimited) {
             try await ling.chat(content: "y", instruction: "Translate.", priority: .translate)
         }
@@ -200,7 +201,7 @@ final class LingStub: URLProtocol, @unchecked Sendable {
         #expect(reply.hasPrefix("ORIGINAL"))
         #expect(LingStub.seen.count == 2)
         let gap = LingStub.seen[1].at.timeIntervalSince(LingStub.seen[0].at)
-        #expect(gap >= 1 && gap < 2)
+        #expect(gap >= 0.04 && gap < 0.25)
         #expect(ling.rateLimitedAt == nil)
     }
 
@@ -341,7 +342,8 @@ final class LingStub: URLProtocol, @unchecked Sendable {
     }
 
     @Test func startsAreSpacedAndGoInPriorityOrder() async throws {
-        let ling = client()
+        #expect(AIProvider.ling.spacing == 0.6)
+        let ling = client(spacingScale: 0.05)
         LingStub.reset(200, LingStub.chatReply("ok"))
         _ = try await ling.chat(content: "first", instruction: "i", priority: .notes)
         async let notes = ling.chat(content: "notes", instruction: "i", priority: .notes)
@@ -352,7 +354,7 @@ final class LingStub: URLProtocol, @unchecked Sendable {
         #expect(order == ["first", "speak", "translate", "notes"])
         let times = LingStub.seen.map(\.at)
         for (a, b) in zip(times, times.dropFirst()) {
-            #expect(b.timeIntervalSince(a) >= 0.55)
+            #expect(b.timeIntervalSince(a) >= 0.025)
         }
     }
 }

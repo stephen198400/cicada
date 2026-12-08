@@ -12,11 +12,12 @@ private final class NullStream: RecognitionStream, @unchecked Sendable {
 }
 
 @Suite struct AudioRouterTests {
+    private static let mono16k = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+
     private func second(_ value: Float) -> AVAudioPCMBuffer {
-        let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
-        let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: 16000)!
+        let b = AVAudioPCMBuffer(pcmFormat: Self.mono16k, frameCapacity: 16000)!
         b.frameLength = 16000
-        for i in 0..<16000 { b.floatChannelData![0][i] = value }
+        b.floatChannelData![0].update(repeating: value, count: 16000)
         return b
     }
 

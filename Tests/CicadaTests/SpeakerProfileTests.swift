@@ -114,23 +114,28 @@ import Testing
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cicada-tts-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        func say(_ file: String, _ voice: String, _ text: String) throws -> URL {
+        func startSay(_ file: String, _ voice: String, _ text: String) throws -> (Process, URL) {
             let url = dir.appendingPathComponent(file)
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
             p.arguments = ["-v", voice, "-o", url.path, text]
             try p.run()
+            return (p, url)
+        }
+        let long = "Today we are reviewing the project schedule, the budget, and the next steps. "
+            + "Please write down the decisions and the owners, and send the notes to the team tomorrow morning."
+        let jobs = [
+            try startSay("first.aiff", "Samantha", long),
+            try startSay("second.aiff", "Samantha", long + " We will meet again on Friday."),
+            try startSay("other.aiff", "Fred", long),
+        ]
+        for (p, url) in jobs {
             p.waitUntilExit()
             guard p.terminationStatus == 0, FileManager.default.fileExists(atPath: url.path) else {
                 throw CocoaError(.fileReadNoSuchFile)
             }
-            return url
         }
-        let long = "Today we are reviewing the project schedule, the budget, and the next steps. "
-            + "Please write down the decisions and the owners, and send the notes to the team tomorrow morning."
-        let first = try say("first.aiff", "Samantha", long)
-        let second = try say("second.aiff", "Samantha", long + " We will meet again on Friday.")
-        let other = try say("other.aiff", "Fred", long)
+        let (first, second, other) = (jobs[0].1, jobs[1].1, jobs[2].1)
         let modelURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/models/SpeakerEmbedding.mlpackage")
@@ -147,9 +152,10 @@ import Testing
             return Session(id: "s\(voice)", title: "t", startedAt: started,
                            endedAt: started.addingTimeInterval(11.5), lines: lines, hasAudio: true)
         }
-        let a = try await SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: first, packageURL: modelURL)
-        let b = try await SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: second, packageURL: modelURL)
-        let c = try await SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: other, packageURL: modelURL)
+        async let aTask = SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: first, packageURL: modelURL)
+        async let bTask = SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: second, packageURL: modelURL)
+        async let cTask = SpeakerEnrollment.build(session: session(0), voice: 0, audioURL: other, packageURL: modelURL)
+        let (a, b, c) = try await (aTask, bTask, cTask)
         let same = try #require(SpeakerEmbedding.cosine(a.embedding, b.embedding))
         let different = try #require(SpeakerEmbedding.cosine(a.embedding, c.embedding))
         #expect(a.clips >= 3)

@@ -95,6 +95,93 @@ import Testing
         #expect(QwenWire.parse(done) == .sentence(text: "The city asked. ", begin: 6.79, end: 10.81, final: true))
     }
 
+    @Test func fastPathDraftTriggersAndChainsImmediately() async throws {
+        final class MockStream: RecognitionStream, @unchecked Sendable {
+            let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+            let results: AsyncThrowingStream<Recognition.Piece, Error>
+            let cont: AsyncThrowingStream<Recognition.Piece, Error>.Continuation
+            init() { (results, cont) = AsyncThrowingStream.makeStream() }
+            func append(_ buffer: AVAudioPCMBuffer) {}
+            func finalize(through seconds: Double) async throws {}
+            func finish() async { cont.finish() }
+            func cancel() async { cont.finish() }
+        }
+        final class NullSource: AudioSource {
+            var onAudio: ((AVAudioPCMBuffer) -> Void)?
+            func start() throws {}
+            func stop() {}
+        }
+        final class Stub: URLProtocol, @unchecked Sendable {
+            nonisolated(unsafe) static var onReq: ((Double) -> Void)?
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func stopLoading() {}
+            override func startLoading() {
+                Self.onReq?(CFAbsoluteTimeGetCurrent())
+                usleep(20_000)
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(#"{"choices":[{"message":{"content":"你好"}}]}"#.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ear-fastdraft-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mock = MockStream()
+        let prev = Recognition.host
+        Recognition.host = { _, _ in mock }
+        defer { Recognition.host = prev }
+
+        let lock = NSLock()
+        var times: [Double] = []
+        var w1: CheckedContinuation<Void, Never>?
+        var w2: CheckedContinuation<Void, Never>?
+        Stub.onReq = { t in
+            lock.withLock {
+                times.append(t)
+                if times.count == 1 { w1?.resume(); w1 = nil }
+                if times.count == 2 { w2?.resume(); w2 = nil }
+            }
+        }
+        let eng = await MainActor.run { () -> ListenEngine in
+            AIKey.folderOverride = dir
+            AIKey.save("sk-test", "custom")
+            let settings = AppSettings()
+            settings.hearEngine = LiveEngine.local.rawValue
+            settings.sourceMode = .fixed(sourceLanguages[0])
+            settings.target = "zh-CN"
+            let ling = LingClient()
+            ling.config = { AIConfig(provider: .custom, base: URL(string: "http://127.0.0.1:8796/v1/"), textModel: "hy-mt2") }
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.protocolClasses = [Stub.self]
+            let sess = URLSession(configuration: cfg)
+            ling.session = sess
+            let tr = TranslationService(ling: ling)
+            tr.session = sess
+            let e = ListenEngine(settings: settings)
+            e.translator = tr
+            e.audioSourceOverride = { NullSource() }
+            e.start()
+            return e
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        let t0 = CFAbsoluteTimeGetCurrent()
+        mock.cont.yield(Recognition.Piece(text: "First draft phrase", isFinal: false, start: 0, end: 0.4, confidence: nil))
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            lock.withLock { if times.count >= 1 { c.resume() } else { w1 = c } }
+        }
+        let firstDelay = lock.withLock { times[0] - t0 }
+        mock.cont.yield(Recognition.Piece(text: "First draft phrase extended", isFinal: false, start: 0, end: 0.6, confidence: nil))
+        let t1 = CFAbsoluteTimeGetCurrent()
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            lock.withLock { if times.count >= 2 { c.resume() } else { w2 = c } }
+        }
+        let secondDelay = lock.withLock { times[1] - t1 }
+        await MainActor.run { eng.stop() }
+        #expect(firstDelay < 0.2)
+        #expect(secondDelay < 0.2)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["EAR_LIVE_PCM"] != nil))
     func hearsARealRecording() async throws {
         let env = ProcessInfo.processInfo.environment
