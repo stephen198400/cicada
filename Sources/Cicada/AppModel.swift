@@ -690,6 +690,7 @@ final class AppModel: ObservableObject {
         let session = store.begin()
         diagnostics.begin()
         speakers.reset()
+        if settings.speakerVoices { speakers.warmUp() }
         lineForSegment = [:]
         lastHeard = nil
         heldJoin = nil

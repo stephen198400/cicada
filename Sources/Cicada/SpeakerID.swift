@@ -3,6 +3,7 @@ import AVFoundation
 import CoreML
 import Combine
 import Foundation
+import os
 
 // audio becomes a voiceprint (WeSpeaker ResNet34-LM, VoxCeleb, CC BY 4.0, bundled as Core ML),
 
@@ -38,36 +39,76 @@ enum Fbank {
         guard samples.count >= frameLength else { return [] }
         let frames = 1 + (samples.count - frameLength) / shift
         let cols = fftSize / 2 + 1
-        var out = [Float](repeating: 0, count: frames * bins)
+        let halfFFT = fftSize / 2
+        let nSamples = samples.count
+
+        var scaled = [Float](repeating: 0, count: nSamples)
+        var scale32768: Float = 32768.0
+        vDSP_vsmul(samples, 1, &scale32768, &scaled, 1, vDSP_Length(nSamples))
+
+        var powerMatrix = [Float](repeating: 0, count: frames * cols)
+        var centered = [Float](repeating: 0, count: frameLength)
         var frame = [Float](repeating: 0, count: fftSize)
-        var re = [Float](repeating: 0, count: fftSize / 2), im = re
-        var power = [Float](repeating: 0, count: cols)
-        var mels = [Float](repeating: 0, count: bins)
-        for f in 0..<frames {
-            let start = f * shift
-            for i in 0..<frameLength { frame[i] = samples[start + i] * 32768 }
-            for i in frameLength..<fftSize { frame[i] = 0 }
-            var mean: Float = 0
-            vDSP_meanv(frame, 1, &mean, vDSP_Length(frameLength))
-            for i in 0..<frameLength { frame[i] -= mean }
-            for i in stride(from: frameLength - 1, to: 0, by: -1) { frame[i] -= 0.97 * frame[i - 1] }
-            frame[0] -= 0.97 * frame[0]
-            vDSP_vmul(frame, 1, window, 1, &frame, 1, vDSP_Length(frameLength))
-            re.withUnsafeMutableBufferPointer { rp in
-                im.withUnsafeMutableBufferPointer { ip in
-                    var split = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
-                    frame.withUnsafeBytes { raw in
-                        vDSP_ctoz(raw.bindMemory(to: DSPComplex.self).baseAddress!, 2, &split, 1, vDSP_Length(fftSize / 2))
+        var re = [Float](repeating: 0, count: halfFFT)
+        var im = [Float](repeating: 0, count: halfFFT)
+        var neg097: Float = -0.97
+        var quarter: Float = 0.25
+
+        scaled.withUnsafeBufferPointer { sBuf in
+            let sBase = sBuf.baseAddress!
+            centered.withUnsafeMutableBufferPointer { cBuf in
+                let cBase = cBuf.baseAddress!
+                frame.withUnsafeMutableBufferPointer { fBuf in
+                    let fBase = fBuf.baseAddress!
+                    re.withUnsafeMutableBufferPointer { rp in
+                        im.withUnsafeMutableBufferPointer { ip in
+                            var split = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
+                            powerMatrix.withUnsafeMutableBufferPointer { pBuf in
+                                let pBase = pBuf.baseAddress!
+                                window.withUnsafeBufferPointer { wBuf in
+                                    let wBase = wBuf.baseAddress!
+                                    for f in 0..<frames {
+                                        let src = sBase + f * shift
+                                        var mean: Float = 0
+                                        vDSP_meanv(src, 1, &mean, vDSP_Length(frameLength))
+                                        var negMean = -mean
+                                        vDSP_vsadd(src, 1, &negMean, cBase, 1, vDSP_Length(frameLength))
+                                        fBase[0] = cBase[0] * 0.03
+                                        vDSP_vsma(cBase, 1, &neg097, cBase + 1, 1, fBase + 1, 1, vDSP_Length(frameLength - 1))
+                                        vDSP_vmul(fBase, 1, wBase, 1, fBase, 1, vDSP_Length(frameLength))
+                                        memset(fBase + frameLength, 0, (fftSize - frameLength) * MemoryLayout<Float>.size)
+                                        fBase.withMemoryRebound(to: DSPComplex.self, capacity: halfFFT) { cpx in
+                                            vDSP_ctoz(cpx, 2, &split, 1, vDSP_Length(halfFFT))
+                                        }
+                                        vDSP_fft_zrip(setup, &split, 1, 9, FFTDirection(FFT_FORWARD))
+                                        let dst = pBase + f * cols
+                                        vDSP_zvmags(&split, 1, dst, 1, vDSP_Length(halfFFT))
+                                        vDSP_vsmul(dst, 1, &quarter, dst, 1, vDSP_Length(halfFFT))
+                                        dst[0] = rp[0] * rp[0] * 0.25
+                                        dst[cols - 1] = ip[0] * ip[0] * 0.25
+                                    }
+                                }
+                            }
+                        }
                     }
-                    vDSP_fft_zrip(setup, &split, 1, 9, FFTDirection(FFT_FORWARD))
                 }
             }
-            power[0] = re[0] * re[0] / 4
-            power[cols - 1] = im[0] * im[0] / 4
-            for k in 1..<(fftSize / 2) { power[k] = (re[k] * re[k] + im[k] * im[k]) / 4 }
-            vDSP_mmul(melBanks, 1, power, 1, &mels, 1, vDSP_Length(bins), 1, vDSP_Length(cols))
-            for b in 0..<bins { out[f * bins + b] = log(max(mels[b], .ulpOfOne)) }
         }
+
+        var out = [Float](repeating: 0, count: frames * bins)
+        cblas_sgemm(
+            CblasRowMajor, CblasNoTrans, CblasTrans,
+            Int32(frames), Int32(bins), Int32(cols),
+            1.0,
+            powerMatrix, Int32(cols),
+            melBanks, Int32(cols),
+            0.0,
+            &out, Int32(bins)
+        )
+        var floorVal: Float = .ulpOfOne
+        var total = Int32(frames * bins)
+        vDSP_vthr(out, 1, &floorVal, &out, 1, vDSP_Length(frames * bins))
+        vvlogf(&out, out, &total)
         return out
     }
 }
@@ -75,6 +116,7 @@ enum Fbank {
 final class Voiceprints: @unchecked Sendable {
     static let minSeconds = 0.5
     static let maxSeconds = 20.0
+    private static let loadedCache = OSAllocatedUnfairLock(initialState: [String: Voiceprints]())
 
     private let model: MLModel
 
@@ -87,6 +129,7 @@ final class Voiceprints: @unchecked Sendable {
         let size = (try? FileManager.default.attributesOfItem(atPath: pkg.appendingPathComponent("Data/com.apple.CoreML/weights/weight.bin").path)[.size] as? Int) ?? 0
         let cache = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(DevBuild.supportFolder).appendingPathComponent("SpeakerEmbedding-\(size).mlmodelc")
+        if let hit = loadedCache.withLock({ $0[cache.path] }) { return hit }
         if !FileManager.default.fileExists(atPath: cache.path) {
             try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
             let compiled = try MLModel.compileModel(at: pkg)
@@ -95,7 +138,9 @@ final class Voiceprints: @unchecked Sendable {
         }
         let config = MLModelConfiguration()
         config.computeUnits = .cpuAndGPU
-        return Voiceprints(model: try MLModel(contentsOf: cache, configuration: config))
+        let vp = Voiceprints(model: try MLModel(contentsOf: cache, configuration: config))
+        loadedCache.withLock { $0[cache.path] = vp }
+        return vp
     }
 
     static func samples(of url: URL) -> [Float]? {
@@ -111,15 +156,26 @@ final class Voiceprints: @unchecked Sendable {
         guard Double(samples.count) >= Self.minSeconds * 16000 else { return nil }
         let clip = samples.count > Int(Self.maxSeconds * 16000) ? Array(samples.prefix(Int(Self.maxSeconds * 16000))) : samples
         var feats = Fbank.compute(clip)
-        let frames = feats.count / Fbank.bins
+        let bins = Fbank.bins
+        let frames = feats.count / bins
         guard frames >= 50 else { return nil }
-        for b in 0..<Fbank.bins {
-            var sum: Float = 0
-            for f in 0..<frames { sum += feats[f * Fbank.bins + b] }
-            let mean = sum / Float(frames)
-            for f in 0..<frames { feats[f * Fbank.bins + b] -= mean }
+        var negMeans = [Float](repeating: 0, count: bins)
+        feats.withUnsafeMutableBufferPointer { buf in
+            let base = buf.baseAddress!
+            negMeans.withUnsafeMutableBufferPointer { mBuf in
+                let mBase = mBuf.baseAddress!
+                for f in 0..<frames {
+                    vDSP_vadd(mBase, 1, base + f * bins, 1, mBase, 1, vDSP_Length(bins))
+                }
+                var invNeg = -1.0 / Float(frames)
+                vDSP_vsmul(mBase, 1, &invNeg, mBase, 1, vDSP_Length(bins))
+                for f in 0..<frames {
+                    let row = base + f * bins
+                    vDSP_vadd(row, 1, mBase, 1, row, 1, vDSP_Length(bins))
+                }
+            }
         }
-        guard let input = try? MLMultiArray(shape: [1, NSNumber(value: frames), NSNumber(value: Fbank.bins)], dataType: .float32) else { return nil }
+        guard let input = try? MLMultiArray(shape: [1, NSNumber(value: frames), NSNumber(value: bins)], dataType: .float32) else { return nil }
         feats.withUnsafeBufferPointer { src in
             input.withUnsafeMutableBytes { dst, _ in
                 dst.copyMemory(from: UnsafeRawBufferPointer(src))
@@ -127,11 +183,22 @@ final class Voiceprints: @unchecked Sendable {
         }
         guard let out = try? model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["feats": input])),
               let embs = out.featureValue(for: "embs")?.multiArrayValue else { return nil }
-        var v = (0..<embs.count).map { Float(truncating: embs[$0]) }
+        var v: [Float]
+        if embs.dataType == .float32 {
+            let count = embs.count
+            v = [Float](repeating: 0, count: count)
+            let ptr = embs.dataPointer.assumingMemoryBound(to: Float.self)
+            v.withUnsafeMutableBufferPointer { dst in
+                dst.baseAddress!.update(from: ptr, count: count)
+            }
+        } else {
+            v = (0..<embs.count).map { Float(truncating: embs[$0]) }
+        }
         var norm: Float = 0
         vDSP_svesq(v, 1, &norm, vDSP_Length(v.count))
         guard norm > 0 else { return nil }
-        vDSP_vsdiv(v, 1, [norm.squareRoot()], &v, 1, vDSP_Length(v.count))
+        var invNorm = 1.0 / norm.squareRoot()
+        vDSP_vsmul(v, 1, &invNorm, &v, 1, vDSP_Length(v.count))
         return v
     }
 }
@@ -327,11 +394,22 @@ final class SpeakerTagger {
     private nonisolated(unsafe) var voiceProfiles: [Int: UUID] = [:]
     private nonisolated(unsafe) var suggestedVoices: Set<Int> = []
     private nonisolated(unsafe) var hinted: [String: Int] = [:]
+    private nonisolated(unsafe) var hintedAdopts: [String: Int] = [:]
     var profiles: SpeakerProfileStore?
     var policy = SpeakerMatchPolicy()
     var onVoice: ((_ lineID: String, _ voice: Int) -> Void)?
     var onProfile: ((_ lineID: String, _ voice: Int, _ match: SpeakerProfileMatch) -> Void)?
     var onSuggestion: ((_ lineID: String, _ voice: Int, _ match: SpeakerProfileMatch) -> Void)?
+
+    func warmUp() {
+        queue.async { [self] in
+            guard model == nil, !loadFailed else { return }
+            do { model = try Voiceprints.load() } catch {
+                loadFailed = true
+                debugLog("voiceprint model failed to load: \(error)")
+            }
+        }
+    }
 
     func reset() {
         queue.async { [self] in
@@ -339,6 +417,7 @@ final class SpeakerTagger {
             voiceProfiles = [:]
             suggestedVoices = []
             hinted = [:]
+            hintedAdopts = [:]
         }
     }
 
@@ -377,7 +456,11 @@ final class SpeakerTagger {
         queue.async { [self] in
             if let hint, let known = hinted[hint] {
                 DispatchQueue.main.async { MainActor.assumeIsolated { done(SpeakerAssignment(voice: known, match: nil)) } }
-                if seconds >= 1, let embedding = model.flatMap({ $0.embed(samples) }) { clusterer.adopt(embedding, into: known) }
+                let count = hintedAdopts[hint, default: 0]
+                if count < 5, seconds >= 1, let embedding = model.flatMap({ $0.embed(samples) }) {
+                    clusterer.adopt(embedding, into: known)
+                    hintedAdopts[hint] = count + 1
+                }
                 return
             }
             if model == nil, !loadFailed {

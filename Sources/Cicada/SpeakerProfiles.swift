@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 struct SpeakerProfile: Codable, Identifiable, Equatable {
@@ -45,35 +46,35 @@ enum SpeakerEmbedding {
     static func normalized(_ v: [Float]) -> [Float]? {
         guard v.count == dimensions else { return nil }
         var sum: Float = 0
-        for x in v { sum += x * x }
+        vDSP_svesq(v, 1, &sum, vDSP_Length(dimensions))
         guard sum.isFinite, sum > 0 else { return nil }
-        let scale = sum.squareRoot()
-        let out = v.map { $0 / scale }
-        return out.allSatisfy(\.isFinite) ? out : nil
+        var inv = 1.0 / sum.squareRoot()
+        var out = [Float](repeating: 0, count: dimensions)
+        vDSP_vsmul(v, 1, &inv, &out, 1, vDSP_Length(dimensions))
+        return out
     }
 
     static func cosine(_ a: [Float], _ b: [Float]) -> Float? {
         guard a.count == dimensions, b.count == dimensions else { return nil }
         var dot: Float = 0
-        for i in 0..<dimensions { dot += a[i] * b[i] }
+        vDSP_dotpr(a, 1, b, 1, &dot, vDSP_Length(dimensions))
         return dot.isFinite ? dot : nil
     }
 
     static func mean(_ vectors: [[Float]]) -> [Float]? {
         guard !vectors.isEmpty else { return nil }
         var sum = [Float](repeating: 0, count: dimensions)
-        for v in vectors {
-            guard v.count == dimensions else { continue }
-            for i in 0..<dimensions { sum[i] += v[i] }
+        for v in vectors where v.count == dimensions {
+            vDSP_vadd(sum, 1, v, 1, &sum, 1, vDSP_Length(dimensions))
         }
         return normalized(sum)
     }
 
     static func blended(old: [Float], fresh: [Float], sampleCount: Int) -> [Float]? {
         guard old.count == dimensions, fresh.count == dimensions else { return nil }
-        let weight = Float(min(max(1, sampleCount), 20))
+        var weight = Float(min(max(1, sampleCount), 20))
         var sum = [Float](repeating: 0, count: dimensions)
-        for i in 0..<dimensions { sum[i] = old[i] * weight + fresh[i] }
+        vDSP_vsma(old, 1, &weight, fresh, 1, &sum, 1, vDSP_Length(dimensions))
         return normalized(sum)
     }
 }
@@ -113,19 +114,26 @@ final class SpeakerProfileStore: @unchecked Sendable {
 
     func match(_ embedding: [Float], policy: SpeakerMatchPolicy = SpeakerMatchPolicy()) -> SpeakerProfileMatch? {
         guard let probe = SpeakerEmbedding.normalized(embedding) else { return nil }
-        let profiles = snapshot()
-            .filter { $0.embedding.count == SpeakerEmbedding.dimensions && !$0.name.isEmpty }
-            .compactMap { p -> (SpeakerProfile, Float)? in
-                guard let v = SpeakerEmbedding.normalized(p.embedding),
-                      let score = SpeakerEmbedding.cosine(probe, v) else { return nil }
-                return (p, score)
+        let all = snapshot()
+        var best: SpeakerProfile?
+        var bestScore: Float = -.infinity
+        var secondScore: Float = -.infinity
+        for p in all where p.embedding.count == SpeakerEmbedding.dimensions && !p.name.isEmpty {
+            var dot: Float = 0
+            vDSP_dotpr(probe, 1, p.embedding, 1, &dot, vDSP_Length(SpeakerEmbedding.dimensions))
+            guard dot.isFinite else { continue }
+            if dot > bestScore {
+                secondScore = bestScore
+                bestScore = dot
+                best = p
+            } else if dot > secondScore {
+                secondScore = dot
             }
-            .sorted { $0.1 > $1.1 }
-        guard let best = profiles.first, best.1 >= policy.suggested else { return nil }
-        let second = profiles.dropFirst().first?.1
-        let clear = second == nil || (best.1 - second!) >= policy.margin
-        return SpeakerProfileMatch(profile: best.0, similarity: best.1,
-                                   kind: best.1 >= policy.auto && clear ? .auto : .suggested)
+        }
+        guard let best, bestScore >= policy.suggested else { return nil }
+        let clear = secondScore == -.infinity || (bestScore - secondScore) >= policy.margin
+        return SpeakerProfileMatch(profile: best, similarity: bestScore,
+                                   kind: bestScore >= policy.auto && clear ? .auto : .suggested)
     }
 
     @discardableResult
@@ -229,9 +237,12 @@ final class SpeakerProfileStore: @unchecked Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let decoded = try? decoder.decode([SpeakerProfile].self, from: data) else { return [] }
-        return decoded.filter {
-            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && $0.embedding.count == SpeakerEmbedding.dimensions
+        return decoded.compactMap { p in
+            guard !p.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let norm = SpeakerEmbedding.normalized(p.embedding) else { return nil }
+            var copy = p
+            copy.embedding = norm
+            return copy
         }
     }
 
