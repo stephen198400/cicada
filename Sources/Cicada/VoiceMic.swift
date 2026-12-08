@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import AudioToolbox
 import CoreAudio
@@ -244,7 +245,7 @@ final class EchoCancelledRoomMic: AudioSource, @unchecked Sendable {
         let n = Int(buf.frameLength)
         if let gate = echoGate, let d = buf.floatChannelData?[0], n > 0 {
             var sum: Float = 0
-            for i in 0..<n { sum += d[i] * d[i] }
+            vDSP_svesq(d, 1, &sum, vDSP_Length(n))
             gate.roomLevel((sum / Float(n)).squareRoot(), seconds: Double(n) / buf.format.sampleRate)
         }
         if muted || echoGate?.closed() == true {

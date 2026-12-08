@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 struct VoiceActivity {
@@ -29,18 +30,26 @@ struct VoiceActivity {
     mutating func clearPause() { pause = (0, 0) }
 
     mutating func feed(_ samples: UnsafeBufferPointer<Float>, rate: Double, clock: Double, pauses: Bool = true) -> Bool {
-        let step = gate.adaptive ? samples.count : max(1, Int(rate / 100))
+        feedWithRMS(samples, rate: rate, clock: clock, pauses: pauses).voiced
+    }
+
+    mutating func feedWithRMS(_ samples: UnsafeBufferPointer<Float>, rate: Double, clock: Double, pauses: Bool = true) -> (voiced: Bool, rms: Float) {
+        let count = samples.count
+        guard count > 0, let base = samples.baseAddress else { return (false, 0) }
+        let step = gate.adaptive ? count : max(1, Int(rate / 100))
         var voiced = false
+        var totalSumSq: Float = 0
         var i = 0
-        while i < samples.count {
-            let end = min(samples.count, i + step)
+        while i < count {
+            let len = min(count - i, step)
             var sum: Float = 0
-            for k in i..<end { sum += samples[k] * samples[k] }
-            let rms = (sum / Float(end - i)).squareRoot()
-            if feed(rms: rms, seconds: Double(end - i) / rate, clock: clock + Double(i) / rate, pauses: pauses) { voiced = true }
-            i = end
+            vDSP_svesq(base + i, 1, &sum, vDSP_Length(len))
+            totalSumSq += sum
+            let rms = (sum / Float(len)).squareRoot()
+            if feed(rms: rms, seconds: Double(len) / rate, clock: clock + Double(i) / rate, pauses: pauses) { voiced = true }
+            i += len
         }
-        return voiced
+        return (voiced, (totalSumSq / Float(count)).squareRoot())
     }
 
     mutating func feed(rms: Float, seconds: Double, clock: Double, pauses: Bool = true) -> Bool {

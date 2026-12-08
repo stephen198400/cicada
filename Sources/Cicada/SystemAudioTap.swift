@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import AVFoundation
 import AudioToolbox
@@ -9,12 +10,16 @@ import Speech
 
 enum SystemAudioPermission {
     enum Status { case granted, denied, unknown }
-
-    static func status() -> Status? {
-        typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+    private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+    private static let preflight: Preflight? = {
         guard let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_LAZY),
               let sym = dlsym(tcc, "TCCAccessPreflight") else { return nil }
-        switch unsafeBitCast(sym, to: Preflight.self)("kTCCServiceAudioCapture" as CFString, nil) {
+        return unsafeBitCast(sym, to: Preflight.self)
+    }()
+
+    static func status() -> Status? {
+        guard let fn = preflight else { return nil }
+        switch fn("kTCCServiceAudioCapture" as CFString, nil) {
         case 0: return .granted
         case 1: return .denied
         default: return .unknown
@@ -267,9 +272,9 @@ final class SystemAudioTap {
         mono.frameLength = frames
         let n = Int(frames)
         if pcm.format.channelCount >= 2 {
-            for i in 0..<n {
-                dst[0][i] = (src[0][i] + src[1][i]) * 0.5
-            }
+            var half: Float = 0.5
+            vDSP_vadd(src[0], 1, src[1], 1, dst[0], 1, vDSP_Length(n))
+            vDSP_vsmul(dst[0], 1, &half, dst[0], 1, vDSP_Length(n))
         } else {
             memcpy(dst[0], src[0], n * MemoryLayout<Float>.size)
         }

@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Foundation
 
@@ -142,15 +143,22 @@ enum CloudHearing {
     }
 
     static func wav(_ samples: [Int16]) -> Data {
-        var d = Data(capacity: 44 + samples.count * 2)
+        let byteCount = samples.count * 2
+        var d = Data(capacity: 44 + byteCount)
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
         func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
-        let bytes = UInt32(samples.count * 2)
-        d.append(contentsOf: Array("RIFF".utf8)); u32(36 + bytes); d.append(contentsOf: Array("WAVE".utf8))
-        d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(16_000); u32(32_000); u16(2); u16(16)
-        d.append(contentsOf: Array("data".utf8)); u32(bytes)
-        samples.withUnsafeBufferPointer { buf in
-            for s in buf { withUnsafeBytes(of: s.littleEndian) { d.append(contentsOf: $0) } }
+        let bytes = UInt32(byteCount)
+        d.append(contentsOf: [0x52, 0x49, 0x46, 0x46]); u32(36 + bytes); d.append(contentsOf: [0x57, 0x41, 0x56, 0x45])
+        d.append(contentsOf: [0x66, 0x6D, 0x74, 0x20]); u32(16); u16(1); u16(1); u32(16_000); u32(32_000); u16(2); u16(16)
+        d.append(contentsOf: [0x64, 0x61, 0x74, 0x61]); u32(bytes)
+        samples.withUnsafeBytes { raw in
+            #if _endian(little)
+            if let base = raw.baseAddress, byteCount > 0 {
+                d.append(base.assumingMemoryBound(to: UInt8.self), count: byteCount)
+            }
+            #else
+            for s in samples { withUnsafeBytes(of: s.littleEndian) { d.append(contentsOf: $0) } }
+            #endif
         }
         return d
     }
@@ -169,6 +177,7 @@ struct CloudSegmenter {
     static let steady: Float = 2.0
 
     private var pending: [Int16] = []
+    private var pendingHead = 0
     private var current: [Int16] = []
     private var levels: [Float] = []
     private var before: [[Int16]] = []
@@ -176,16 +185,23 @@ struct CloudSegmenter {
     private var currentStart = 0.0
     private var quiet = 0
     private var loud = 0
+    private var rmsScratch = [Float](repeating: 0, count: CloudSegmenter.frame)
 
     mutating func feed(_ samples: [Int16], emit: (Piece) -> Void) {
         pending.append(contentsOf: samples)
         let f = Self.frame
-        var i = 0
-        while i + f <= pending.count {
-            step(Array(pending[i..<i + f]), emit: emit)
-            i += f
+        while pendingHead + f <= pending.count {
+            let start = pendingHead
+            pendingHead += f
+            step(start: start, count: f, emit: emit)
         }
-        pending.removeFirst(i)
+        if pendingHead == pending.count {
+            pending.removeAll(keepingCapacity: true)
+            pendingHead = 0
+        } else if pendingHead >= 16384 {
+            pending.removeFirst(pendingHead)
+            pendingHead = 0
+        }
     }
 
     mutating func flush(emit: (Piece) -> Void) {
@@ -193,21 +209,28 @@ struct CloudSegmenter {
         close(current.count - quiet * Self.frame + Int(Self.tail * 16000), emit: emit)
     }
 
-    private static func rms(_ frame: [Int16]) -> Float {
+    private mutating func rms(start: Int, count: Int) -> Float {
+        guard count > 0 else { return 0 }
         var sum: Float = 0
-        for s in frame { let v = Float(s) / 32768; sum += v * v }
-        return (sum / Float(max(1, frame.count))).squareRoot()
+        pending.withUnsafeBufferPointer { src in
+            rmsScratch.withUnsafeMutableBufferPointer { dst in
+                vDSP_vflt16(src.baseAddress! + start, 1, dst.baseAddress!, 1, vDSP_Length(count))
+                vDSP_svesq(dst.baseAddress!, 1, &sum, vDSP_Length(count))
+            }
+        }
+        return (sum / Float(count)).squareRoot() / 32768.0
     }
 
-    private mutating func step(_ frame: [Int16], emit: (Piece) -> Void) {
+    private mutating func step(start: Int, count: Int, emit: (Piece) -> Void) {
         let f = Self.frame
-        let level = Self.rms(frame)
+        let level = rms(start: start, count: count)
         let isLoud = level >= Self.threshold
         let now = Double(consumed) / 16000
-        consumed += frame.count
+        consumed += count
+        let slice = pending[start..<(start + count)]
         if current.isEmpty {
             if !isLoud {
-                before.append(frame)
+                before.append(Array(slice))
                 while Double(before.count) > Self.preRoll * 16000 / Double(f) { before.removeFirst() }
                 return
             }
@@ -217,7 +240,7 @@ struct CloudSegmenter {
             quiet = 0
             loud = 0
         }
-        current.append(contentsOf: frame)
+        current.append(contentsOf: slice)
         levels.append(level)
         if isLoud { quiet = 0; loud += 1 } else { quiet += 1 }
         if Double(quiet * f) >= Self.pause * 16000 {

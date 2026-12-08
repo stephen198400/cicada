@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CoreMedia
 import Speech
@@ -432,7 +433,7 @@ final class LegacyStream: RecognitionStream, @unchecked Sendable {
         let n = Int(buffer.frameLength)
         guard n > 0, let d = buffer.floatChannelData else { return }
         var sum: Float = 0
-        for i in 0..<n { sum += d[0][i] * d[0][i] }
+        vDSP_svesq(d[0], 1, &sum, vDSP_Length(n))
         let voiced = (sum / Float(n)).squareRoot() >= Self.quiet
         let seconds = Double(n) / buffer.format.sampleRate
         lock.lock()

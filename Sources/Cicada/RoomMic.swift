@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CoreAudio
 
@@ -32,22 +33,28 @@ struct VoiceGate {
     static let fixed: Float = 0.01
     static let lowest: Float = 0.0015
     static let blocksPerSecond = 12
-    var adaptive = false
+    var adaptive = false { didSet { updateThreshold() } }
     private var quietest: [Float] = []
     private var second: Float = .infinity
     private var elapsed = 0.0
+    private var cachedThreshold: Float = VoiceGate.fixed
 
-    init(adaptive: Bool = false) { self.adaptive = adaptive }
+    init(adaptive: Bool = false) {
+        self.adaptive = adaptive
+        updateThreshold()
+    }
 
-    var threshold: Float {
-        guard adaptive else { return Self.fixed }
-        guard quietest.count >= 3 else { return 0.004 }
+    var threshold: Float { cachedThreshold }
+
+    private mutating func updateThreshold() {
+        guard adaptive else { cachedThreshold = Self.fixed; return }
+        guard quietest.count >= 3 else { cachedThreshold = 0.004; return }
         let floor = quietest.sorted()[quietest.count / 5]
-        return min(Self.fixed, max(Self.lowest, floor * 2))
+        cachedThreshold = min(Self.fixed, max(Self.lowest, floor * 2))
     }
 
     mutating func voiced(_ rms: Float, seconds: Double = 1.0 / Double(blocksPerSecond)) -> Bool {
-        let on = rms >= threshold
+        let on = rms >= cachedThreshold
         guard adaptive else { return on }
         second = min(second, rms)
         elapsed += seconds
@@ -56,6 +63,7 @@ struct VoiceGate {
             if quietest.count > 30 { quietest.removeFirst() }
             second = .infinity
             elapsed = 0
+            updateThreshold()
         }
         return on
     }
@@ -117,15 +125,26 @@ final class EchoGate: @unchecked Sendable {
     private var stretchStart: Double = -.infinity
     private var lastWords: Double = -.infinity
     private var during: [(t: Double, rms: Float, s: Double)] = []
+    private var duringHead = 0
+    private var duringTotal = 0.0
     private var quiet: [(t: Double, rms: Float, s: Double)] = []
+    private var quietHead = 0
+    private var quietTotal = 0.0
+    private var lastRatioCheck: Double = -.infinity
     private var _echo = true
     private var loud: [Double] = []
+    private var loudHead = 0
     var forced: Bool?
 
     func reset() {
         lock.withLock {
-            during = []
-            quiet = []
+            during.removeAll(keepingCapacity: true)
+            duringHead = 0
+            duringTotal = 0
+            quiet.removeAll(keepingCapacity: true)
+            quietHead = 0
+            quietTotal = 0
+            lastRatioCheck = -.infinity
             _echo = true
         }
         debugLog("room echo: measuring again")
@@ -134,7 +153,12 @@ final class EchoGate: @unchecked Sendable {
     func hold(now: Double = CFAbsoluteTimeGetCurrent()) {
         lock.withLock {
             loud.append(now)
-            loud.removeAll { $0 < now - Self.window * 3 }
+            let cutoff = now - Self.window * 3
+            while loudHead < loud.count && loud[loudHead] < cutoff { loudHead += 1 }
+            if loudHead >= 256 && loudHead * 2 >= loud.count {
+                loud.removeFirst(loudHead)
+                loudHead = 0
+            }
             if now - lastLoud > Self.stretchGap { stretchStart = now }
             lastLoud = now
             guard !musicLocked(now), echoLocked else { return }
@@ -156,11 +180,12 @@ final class EchoGate: @unchecked Sendable {
     func playedShare(from: Double, to: Double) -> Double {
         lock.withLock {
             guard echoLocked, to > from else { return 0 }
+            let slice = loud[loudHead...]
             let steps = max(1, Int((to - from) / 0.1))
             var hit = 0
             for i in 0..<steps {
                 let t = from + (Double(i) + 0.5) * (to - from) / Double(steps)
-                if loud.contains(where: { $0 <= t + Self.hang && $0 >= t - Self.hang }) { hit += 1 }
+                if slice.contains(where: { $0 <= t + Self.hang && $0 >= t - Self.hang }) { hit += 1 }
             }
             return Double(hit) / Double(steps)
         }
@@ -178,26 +203,61 @@ final class EchoGate: @unchecked Sendable {
     func roomLevel(_ rms: Float, seconds: Double, now: Double = CFAbsoluteTimeGetCurrent()) {
         lock.withLock {
             let since = now - lastLoud
-            if since <= Self.during { during.append((now, rms, seconds)) } else if since >= Self.quietAfter { quiet.append((now, rms, seconds)) } else { return }
-            during.removeAll { $0.t < now - Self.window }
-            quiet.removeAll { $0.t < now - Self.window * 3 }
-            if let ratio = Self.ratio(during: during.map { ($0.rms, $0.s) }, quiet: quiet.map { ($0.rms, $0.s) }) {
-                let was = _echo
-                if ratio >= Self.echoRatio { _echo = true } else if ratio < Self.clearRatio { _echo = false }
-                if was != _echo {
-                    debugLog("room echo: \(_echo ? "speakers reach the mic" : "none") (×\(String(format: "%.1f", ratio)))")
-                    if !_echo { until = 0 }
-                }
+            if since <= Self.during {
+                during.append((now, rms, seconds))
+                duringTotal += seconds
+            } else if since >= Self.quietAfter {
+                quiet.append((now, rms, seconds))
+                quietTotal += seconds
+            } else {
+                return
+            }
+            let dCut = now - Self.window
+            while duringHead < during.count && during[duringHead].t < dCut {
+                duringTotal -= during[duringHead].s
+                duringHead += 1
+            }
+            if duringHead >= 256 && duringHead * 2 >= during.count {
+                during.removeFirst(duringHead)
+                duringHead = 0
+            }
+            let qCut = now - Self.window * 3
+            while quietHead < quiet.count && quiet[quietHead].t < qCut {
+                quietTotal -= quiet[quietHead].s
+                quietHead += 1
+            }
+            if quietHead >= 256 && quietHead * 2 >= quiet.count {
+                quiet.removeFirst(quietHead)
+                quietHead = 0
+            }
+            guard duringTotal >= Self.enough, quietTotal >= Self.enough else { return }
+            guard now - lastRatioCheck >= 0.5 else { return }
+            lastRatioCheck = now
+            var dVals: [Float] = []
+            dVals.reserveCapacity(during.count - duringHead)
+            for i in duringHead..<during.count { dVals.append(during[i].rms) }
+            var qVals: [Float] = []
+            qVals.reserveCapacity(quiet.count - quietHead)
+            for i in quietHead..<quiet.count { qVals.append(quiet[i].rms) }
+            dVals.sort()
+            qVals.sort()
+            let floor = max(qVals[qVals.count / 5], 0.0002)
+            let ratio = dVals[dVals.count * 4 / 5] / floor
+            let was = _echo
+            if ratio >= Self.echoRatio { _echo = true } else if ratio < Self.clearRatio { _echo = false }
+            if was != _echo {
+                debugLog("room echo: \(_echo ? "speakers reach the mic" : "none") (×\(String(format: "%.1f", ratio)))")
+                if !_echo { until = 0 }
             }
         }
     }
 
     var summary: String {
         lock.withLock {
-            let d = during.map(\.rms).sorted(), q = quiet.map(\.rms).sorted()
+            let d = during[duringHead...].map(\.rms).sorted(), q = quiet[quietHead...].map(\.rms).sorted()
             let mid = d.isEmpty ? 0 : d[d.count * 4 / 5], floor = q.isEmpty ? 0 : q[q.count / 5]
-            return String(format: "during=%.1fs p80=%.4f quiet=%.1fs floor=%.4f", during.reduce(0) { $0 + $1.s }, mid,
-                          quiet.reduce(0) { $0 + $1.s }, floor)
+            return String(format: "during=%.1fs p80=%.4f quiet=%.1fs floor=%.4f", duringTotal, mid,
+                          quietTotal, floor)
         }
     }
 
@@ -273,8 +333,8 @@ final class RoomMic: AudioSource {
             if let src = buf.floatChannelData, channels > 0 {
                 if Self.simulateSilence { for c in 0..<channels { src[c].update(repeating: 0, count: n) } }
                 var sum: Float = 0
-                var sound = false
-                for i in 0..<n { let v = src[0][i]; sum += v * v; if v != 0 { sound = true } }
+                vDSP_svesq(src[0], 1, &sum, vDSP_Length(n))
+                let sound = sum > 0
                 self.echoGate?.roomLevel((sum / Float(max(n, 1))).squareRoot(), seconds: Double(n) / format.sampleRate)
                 self.watchSilence(sound: sound)
             }
@@ -283,9 +343,9 @@ final class RoomMic: AudioSource {
             } else if let src = buf.floatChannelData {
                 dst.update(from: src[0], count: n)
                 if channels > 1 {
-                    for c in 1..<channels { for i in 0..<n { dst[i] += src[c][i] } }
-                    let scale = 1 / Float(channels)
-                    for i in 0..<n { dst[i] *= scale }
+                    for c in 1..<channels { vDSP_vadd(dst, 1, src[c], 1, dst, 1, vDSP_Length(n)) }
+                    var scale = 1 / Float(channels)
+                    vDSP_vsmul(dst, 1, &scale, dst, 1, vDSP_Length(n))
                 }
             }
             self.onAudio?(out)
