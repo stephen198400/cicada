@@ -3,21 +3,34 @@ import AppKit
 @MainActor
 enum DockIcon {
     private(set) static var live = false
+    private static var shownLive: Bool?
+    private static var cachedPlain: NSImage?
+    private static var cachedLive: NSImage?
+    private static var imageView: NSImageView?
 
     static func show(live: Bool) {
         self.live = live
         let tile = NSApp.dockTile
-        let view = NSImageView(frame: NSRect(origin: .zero, size: tile.size))
+        if shownLive == live, tile.contentView != nil { return }
+        shownLive = live
+        let view = imageView ?? {
+            let v = NSImageView(frame: NSRect(origin: .zero, size: tile.size))
+            v.imageScaling = .scaleProportionallyUpOrDown
+            imageView = v
+            return v
+        }()
+        if view.frame.size != tile.size { view.frame = NSRect(origin: .zero, size: tile.size) }
         view.image = image(live: live)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        tile.contentView = view
+        if tile.contentView !== view { tile.contentView = view }
         tile.display()
     }
 
     private static func image(live: Bool) -> NSImage {
+        if live, let img = cachedLive { return img }
+        if !live, let img = cachedPlain { return img }
         let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
         let size = NSSize(width: 256, height: 256)
-        return NSImage(size: size, flipped: false) { rect in
+        let rendered = NSImage(size: size, flipped: false) { rect in
             icon.draw(in: rect)
             guard live else { return true }
             let d = rect.width * 0.22
@@ -29,5 +42,7 @@ enum DockIcon {
             NSBezierPath(ovalIn: dot).fill()
             return true
         }
+        if live { cachedLive = rendered } else { cachedPlain = rendered }
+        return rendered
     }
 }

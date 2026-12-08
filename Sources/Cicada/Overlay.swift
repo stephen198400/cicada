@@ -79,15 +79,19 @@ final class OverlayController {
 
     func setSubtitle(source: String, translation: String) {
         let changed = source != view.source || translation != view.translation
+        guard changed else { return }
+        let transChanged = translation != view.translation
         view.source = source
         view.translation = translation
-        let lines = view.neededLines(barWidth: width)
-        if lines != view.transLines, view.dragMode == nil {
-            view.transLines = lines
-            layout()
+        if transChanged {
+            let lines = view.neededLines(barWidth: width)
+            if lines != view.transLines, view.dragMode == nil {
+                view.transLines = lines
+                layout()
+            }
         }
         view.needsDisplay = true
-        if changed && !(source.isEmpty && translation.isEmpty) {
+        if !(source.isEmpty && translation.isEmpty) {
             lastContentAt = Date()
             expand()
         }
@@ -469,20 +473,57 @@ final class OverlayView: NSView {
 
     // MARK: Metrics
 
+    private struct FontPack {
+        let fs: CGFloat
+        let src: NSFont
+        let trans: NSFont
+        let speak: NSFont
+        let alert: NSFont
+        let srcLine: CGFloat
+        let transLine: CGFloat
+        let speakLine: CGFloat
+        let alertH: CGFloat
+        let transAttrs: [NSAttributedString.Key: Any]
+    }
+
+    private var cachedPack: FontPack?
+    private static let centerStyle: NSMutableParagraphStyle = {
+        let p = NSMutableParagraphStyle()
+        p.alignment = .center
+        p.lineBreakMode = .byWordWrapping
+        return p
+    }()
+    private var lastNeededKey: (text: String, width: CGFloat, fs: CGFloat) = ("", 0, 0)
+    private var lastNeededVal = 1
+
+    private func pack(_ fs: CGFloat) -> FontPack {
+        if let c = cachedPack, c.fs == fs { return c }
+        let sf = NSFont.systemFont(ofSize: max(12, fs * 0.58), weight: .medium)
+        let tf = NSFont.systemFont(ofSize: fs, weight: .semibold)
+        let spf = NSFont.systemFont(ofSize: max(14, fs * 0.78), weight: .semibold)
+        let af = NSFont.systemFont(ofSize: max(11, fs * 0.46), weight: .semibold)
+        let p = FontPack(fs: fs, src: sf, trans: tf, speak: spf, alert: af,
+                         srcLine: line(sf), transLine: line(tf), speakLine: line(spf),
+                         alertH: ceil(line(af) + 6 * k(fs)), transAttrs: [.font: tf])
+        cachedPack = p
+        return p
+    }
+
     private func k(_ fs: CGFloat) -> CGFloat { fs / 28 }
-    private func srcFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(12, fs * 0.58), weight: .medium) }
-    private func transFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: fs, weight: .semibold) }
-    private func speakFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(14, fs * 0.78), weight: .semibold) }
-    private func alertFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(11, fs * 0.46), weight: .semibold) }
-    private func alertHeight(_ fs: CGFloat) -> CGFloat { ceil(line(alertFont(fs)) + 6 * k(fs)) }
+    private func srcFont(_ fs: CGFloat) -> NSFont { pack(fs).src }
+    private func transFont(_ fs: CGFloat) -> NSFont { pack(fs).trans }
+    private func speakFont(_ fs: CGFloat) -> NSFont { pack(fs).speak }
+    private func alertFont(_ fs: CGFloat) -> NSFont { pack(fs).alert }
+    private func alertHeight(_ fs: CGFloat) -> CGFloat { pack(fs).alertH }
     private func line(_ f: NSFont) -> CGFloat { ceil(f.ascender - f.descender + f.leading) * 1.18 }
 
     func barHeight(fontSize fs: CGFloat) -> CGFloat {
+        let p = pack(fs)
         let pad = 14 * k(fs)
-        var h = pad * 2 + line(srcFont(fs)) + 6 * k(fs) + line(transFont(fs)) * CGFloat(transLines)
-        if alert != nil { h += alertHeight(fs) + 8 * k(fs) }
+        var h = pad * 2 + p.srcLine + 6 * k(fs) + p.transLine * CGFloat(transLines)
+        if alert != nil { h += p.alertH + 8 * k(fs) }
         if speaking != nil {
-            h += 12 * k(fs) + line(srcFont(fs)) + line(speakFont(fs)) * 2
+            h += 12 * k(fs) + p.srcLine + p.speakLine * 2
         }
         return ceil(h)
     }
@@ -541,9 +582,7 @@ final class OverlayView: NSView {
         let inner = bar.insetBy(dx: 26 * k(fs), dy: pad)
         var y = inner.maxY
 
-        let center = NSMutableParagraphStyle()
-        center.alignment = .center
-        center.lineBreakMode = .byWordWrapping
+        let center = Self.centerStyle
 
         func draw(_ text: String, font: NSFont, color: NSColor, maxLines: Int) {
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: center]
@@ -613,9 +652,20 @@ final class OverlayView: NSView {
 
     func neededLines(barWidth: CGFloat) -> Int {
         let fs = fontSize
-        let attrs: [NSAttributedString.Key: Any] = [.font: transFont(fs)]
+        if lastNeededKey.width == barWidth && lastNeededKey.fs == fs && lastNeededKey.text == translation {
+            return lastNeededVal
+        }
+        let p = pack(fs)
         let w = barWidth - 2 * 26 * k(fs)
-        return height(of: translation, attrs: attrs, width: w) > line(transFont(fs)) * 1.3 ? 2 : 1
+        let result: Int
+        if translation.isEmpty || CGFloat(translation.utf16.count) * fs * 0.52 <= w * 0.6 {
+            result = 1
+        } else {
+            result = height(of: translation, attrs: p.transAttrs, width: w) > p.transLine * 1.3 ? 2 : 1
+        }
+        lastNeededKey = (translation, barWidth, fs)
+        lastNeededVal = result
+        return result
     }
 
     private func height(of s: String, attrs: [NSAttributedString.Key: Any], width: CGFloat) -> CGFloat {

@@ -12,117 +12,123 @@ final class AppSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 
     @Published var sourceMode: SourceMode {
-        didSet { save() }
+        didSet {
+            guard sourceMode != oldValue else { return }
+            switch sourceMode {
+            case .auto: defaults.set("auto", forKey: "sourceMode")
+            case .fixed(let lang): defaults.set(lang.locale, forKey: "sourceMode")
+            }
+        }
     }
     @Published var target: String {
-        didSet { save() }
+        didSet { if target != oldValue { defaults.set(target, forKey: "target") } }
     }
     @Published var subtitles: String {
-        didSet { save() }
+        didSet { if subtitles != oldValue { defaults.set(subtitles, forKey: "subtitles") } }
     }
     @Published var notesLanguage: String {
-        didSet { save() }
+        didSet { if notesLanguage != oldValue { defaults.set(notesLanguage, forKey: "notesLanguage") } }
     }
     @Published var speakEnabled: Bool {
-        didSet { save() }
+        didSet { if speakEnabled != oldValue { defaults.set(speakEnabled, forKey: "speakEnabled") } }
     }
     @Published var speakConfirmed: Bool {
-        didSet { save() }
+        didSet { if speakConfirmed != oldValue { defaults.set(speakConfirmed, forKey: "speakConfirmed") } }
     }
     @Published var speakHandsFree: Bool {
-        didSet { save() }
+        didSet { if speakHandsFree != oldValue { defaults.set(speakHandsFree, forKey: "speakHandsFree") } }
     }
     @Published var speakFrom: String {
-        didSet { save() }
+        didSet { if speakFrom != oldValue { defaults.set(speakFrom, forKey: "speakFrom") } }
     }
     @Published var speakTo: String {
-        didSet { save() }
+        didSet { if speakTo != oldValue { defaults.set(speakTo, forKey: "speakTo") } }
     }
     @Published var speakOutput: String {
-        didSet { save() }
+        didSet { if speakOutput != oldValue { defaults.set(speakOutput, forKey: "speakOutput") } }
     }
     @Published var autoSystemMic: Bool {
-        didSet { save() }
+        didSet { if autoSystemMic != oldValue { defaults.set(autoSystemMic, forKey: "autoSystemMic") } }
     }
     @Published var speakMic: String {
-        didSet { save() }
+        didSet { if speakMic != oldValue { defaults.set(speakMic, forKey: "speakMic") } }
     }
     @Published var savedSystemInput: String {
-        didSet { save() }
+        didSet { if savedSystemInput != oldValue { defaults.set(savedSystemInput, forKey: "savedSystemInput") } }
     }
     @Published var recordAudio: Bool {
-        didSet { save() }
+        didSet { if recordAudio != oldValue { defaults.set(recordAudio, forKey: "recordAudio") } }
     }
     @Published var exportOn: Bool {
-        didSet { save() }
+        didSet { if exportOn != oldValue { defaults.set(exportOn, forKey: "exportOn") } }
     }
     @Published var exportFolder: String {
-        didSet { save() }
+        didSet { if exportFolder != oldValue { defaults.set(exportFolder, forKey: "exportFolder") } }
     }
     @Published var importLanguage: String {
-        didSet { save() }
+        didSet { if importLanguage != oldValue { defaults.set(importLanguage, forKey: "importLanguage") } }
     }
     @Published var importNotes: Bool {
-        didSet { save() }
+        didSet { if importNotes != oldValue { defaults.set(importNotes, forKey: "importNotes") } }
     }
     @Published var overlayAuto: Bool {
-        didSet { save() }
+        didSet { if overlayAuto != oldValue { defaults.set(overlayAuto, forKey: "overlayAuto") } }
     }
     @Published var overlayHideAfter: Double {
-        didSet { save() }
+        didSet { if overlayHideAfter != oldValue { defaults.set(overlayHideAfter, forKey: "overlayHideAfter") } }
     }
 
     @Published var talkKey: Shortcut {
-        didSet { save() }
+        didSet { if talkKey != oldValue { defaults.set(talkKey.stored, forKey: "talkKey") } }
     }
     @Published var toggleKey: Shortcut {
-        didSet { save() }
+        didSet { if toggleKey != oldValue { defaults.set(toggleKey.stored, forKey: "toggleKey") } }
     }
 
     @Published var displayMode: String {
-        didSet { save() }
+        didSet { if displayMode != oldValue { defaults.set(displayMode, forKey: "displayMode") } }
     }
     @Published var speakVoices: [String: String] {
-        didSet { save() }
+        didSet { if speakVoices != oldValue { defaults.set(speakVoices, forKey: "speakVoices") } }
     }
     @Published var aiModel: String {
-        didSet { save() }
+        didSet { if aiModel != oldValue { defaults.set(aiModel, forKey: "aiModel") } }
     }
     @Published var aiProvider: String {
-        didSet { save() }
+        didSet { if aiProvider != oldValue { defaults.set(aiProvider, forKey: "aiProvider") } }
     }
     @Published var aiModels: [String: String] {
-        didSet { save() }
+        didSet { if aiModels != oldValue { defaults.set(aiModels, forKey: "aiModels") } }
     }
     @Published var aiVoiceModels: [String: String] {
-        didSet { save() }
+        didSet { if aiVoiceModels != oldValue { defaults.set(aiVoiceModels, forKey: "aiVoiceModels") } }
     }
     @Published var aiCustomBase: String {
-        didSet { save() }
+        didSet { if aiCustomBase != oldValue { defaults.set(aiCustomBase, forKey: "aiCustomBase") } }
     }
     @Published var aiCustomVoiceBase: String {
-        didSet { save() }
+        didSet { if aiCustomVoiceBase != oldValue { defaults.set(aiCustomVoiceBase, forKey: "aiCustomVoiceBase") } }
     }
     @Published var aiCustomVoice: String {
-        didSet { save() }
+        didSet { if aiCustomVoice != oldValue { defaults.set(aiCustomVoice, forKey: "aiCustomVoice") } }
     }
     @Published var aiCustomHearModel: String {
-        didSet { save() }
+        didSet { if aiCustomHearModel != oldValue { defaults.set(aiCustomHearModel, forKey: "aiCustomHearModel") } }
     }
     @Published var aiCustomHearBase: String {
-        didSet { save() }
+        didSet { if aiCustomHearBase != oldValue { defaults.set(aiCustomHearBase, forKey: "aiCustomHearBase") } }
     }
     @Published var aiCustomRecognize: Bool {
-        didSet { save() }
+        didSet { if aiCustomRecognize != oldValue { defaults.set(aiCustomRecognize, forKey: "aiCustomRecognize") } }
     }
     @Published var aiCustomNotesOwn: Bool {
-        didSet { save() }
+        didSet { if aiCustomNotesOwn != oldValue { defaults.set(aiCustomNotesOwn, forKey: "aiCustomNotesOwn") } }
     }
     @Published var aiCustomNotesBase: String {
-        didSet { save() }
+        didSet { if aiCustomNotesBase != oldValue { defaults.set(aiCustomNotesBase, forKey: "aiCustomNotesBase") } }
     }
     @Published var aiCustomOnly: Bool {
-        didSet { save() }
+        didSet { if aiCustomOnly != oldValue { defaults.set(aiCustomOnly, forKey: "aiCustomOnly") } }
     }
 
     var provider: AIProvider { AIProvider.named(aiProvider) }
@@ -159,67 +165,67 @@ final class AppSettings: ObservableObject {
     var textModel: String { aiConfig.textModel }
 
     @Published var showInDock: Bool {
-        didSet { save() }
+        didSet { if showInDock != oldValue { defaults.set(showInDock, forKey: "showInDock") } }
     }
 
     @Published var endWithApp: Bool {
-        didSet { save() }
+        didSet { if endWithApp != oldValue { defaults.set(endWithApp, forKey: "endWithApp") } }
     }
     @Published var silenceEnd: String {
-        didSet { save() }
+        didSet { if silenceEnd != oldValue { defaults.set(silenceEnd, forKey: "silenceEnd") } }
     }
     @Published var silenceMinutes: Double {
-        didSet { save() }
+        didSet { if silenceMinutes != oldValue { defaults.set(silenceMinutes, forKey: "silenceMinutes") } }
     }
 
     @Published var notesCapturable: Bool {
-        didSet { save() }
+        didSet { if notesCapturable != oldValue { defaults.set(notesCapturable, forKey: "notesCapturable") } }
     }
 
     @Published var speakerVoices: Bool {
-        didSet { save() }
+        didSet { if speakerVoices != oldValue { defaults.set(speakerVoices, forKey: "speakerVoices") } }
     }
 
     @Published var speakerEveryLine: Bool {
-        didSet { save() }
+        didSet { if speakerEveryLine != oldValue { defaults.set(speakerEveryLine, forKey: "speakerEveryLine") } }
     }
 
     @Published var speakerMemory: Bool {
-        didSet { save() }
+        didSet { if speakerMemory != oldValue { defaults.set(speakerMemory, forKey: "speakerMemory") } }
     }
 
     @Published var fixMisheard: Bool {
-        didSet { save() }
+        didSet { if fixMisheard != oldValue { defaults.set(fixMisheard, forKey: "fixMisheard") } }
     }
 
     @Published var askNames: Bool {
-        didSet { save() }
+        didSet { if askNames != oldValue { defaults.set(askNames, forKey: "askNames") } }
     }
 
     @Published var listenSource: String {
-        didSet { save() }
+        didSet { if listenSource != oldValue { defaults.set(listenSource, forKey: "listenSource") } }
     }
     @Published var autoMicOnStart: Bool {
-        didSet { save() }
+        didSet { if autoMicOnStart != oldValue { defaults.set(autoMicOnStart, forKey: "autoMicOnStart") } }
     }
     @Published var hearEngine: String {
-        didSet { save() }
+        didSet { if hearEngine != oldValue { defaults.set(hearEngine, forKey: "hearEngine") } }
     }
     @Published var micHearEngine: String {
-        didSet { save() }
+        didSet { if micHearEngine != oldValue { defaults.set(micHearEngine, forKey: "micHearEngine") } }
     }
     @Published var translateEngine: String {
-        didSet { save() }
+        didSet { if translateEngine != oldValue { defaults.set(translateEngine, forKey: "translateEngine") } }
     }
     @Published var roomMicUID: String {
-        didSet { save() }
+        didSet { if roomMicUID != oldValue { defaults.set(roomMicUID, forKey: "roomMicUID") } }
     }
     var listensToRoom: Bool { listenSource == "room" }
     var hearsRoom: Bool { listenSource != "system" }
     var hearsBoth: Bool { listenSource == "both" }
 
     @Published var diagnostics: Bool {
-        didSet { save() }
+        didSet { if diagnostics != oldValue { defaults.set(diagnostics, forKey: "diagnostics") } }
     }
 
     var debug: Bool { defaults.bool(forKey: "debug") }
@@ -293,65 +299,7 @@ final class AppSettings: ObservableObject {
         speakerEveryLine = defaults.object(forKey: "speakerEveryLine") as? Bool ?? false
     }
 
-    private func save() {
-        switch sourceMode {
-        case .auto: defaults.set("auto", forKey: "sourceMode")
-        case .fixed(let lang): defaults.set(lang.locale, forKey: "sourceMode")
-        }
-        defaults.set(target, forKey: "target")
-        defaults.set(subtitles, forKey: "subtitles")
-        defaults.set(notesLanguage, forKey: "notesLanguage")
-        defaults.set(speakEnabled, forKey: "speakEnabled")
-        defaults.set(speakConfirmed, forKey: "speakConfirmed")
-        defaults.set(speakFrom, forKey: "speakFrom")
-        defaults.set(speakHandsFree, forKey: "speakHandsFree")
-        defaults.set(speakTo, forKey: "speakTo")
-        defaults.set(speakOutput, forKey: "speakOutput")
-        defaults.set(autoSystemMic, forKey: "autoSystemMic")
-        defaults.set(speakMic, forKey: "speakMic")
-        defaults.set(savedSystemInput, forKey: "savedSystemInput")
-        defaults.set(recordAudio, forKey: "recordAudio")
-        defaults.set(exportOn, forKey: "exportOn")
-        defaults.set(exportFolder, forKey: "exportFolder")
-        defaults.set(importLanguage, forKey: "importLanguage")
-        defaults.set(importNotes, forKey: "importNotes")
-        defaults.set(overlayAuto, forKey: "overlayAuto")
-        defaults.set(overlayHideAfter, forKey: "overlayHideAfter")
-        defaults.set(talkKey.stored, forKey: "talkKey")
-        defaults.set(toggleKey.stored, forKey: "toggleKey")
-        defaults.set(aiModel, forKey: "aiModel")
-        defaults.set(aiProvider, forKey: "aiProvider")
-        defaults.set(aiModels, forKey: "aiModels")
-        defaults.set(aiVoiceModels, forKey: "aiVoiceModels")
-        defaults.set(aiCustomBase, forKey: "aiCustomBase")
-        defaults.set(aiCustomVoiceBase, forKey: "aiCustomVoiceBase")
-        defaults.set(aiCustomVoice, forKey: "aiCustomVoice")
-        defaults.set(aiCustomHearModel, forKey: "aiCustomHearModel")
-        defaults.set(aiCustomHearBase, forKey: "aiCustomHearBase")
-        defaults.set(aiCustomRecognize, forKey: "aiCustomRecognize")
-        defaults.set(aiCustomOnly, forKey: "aiCustomOnly")
-        defaults.set(aiCustomNotesOwn, forKey: "aiCustomNotesOwn")
-        defaults.set(aiCustomNotesBase, forKey: "aiCustomNotesBase")
-        defaults.set(displayMode, forKey: "displayMode")
-        defaults.set(speakVoices, forKey: "speakVoices")
-        defaults.set(endWithApp, forKey: "endWithApp")
-        defaults.set(showInDock, forKey: "showInDock")
-        defaults.set(silenceEnd, forKey: "silenceEnd")
-        defaults.set(silenceMinutes, forKey: "silenceMinutes")
-        defaults.set(listenSource, forKey: "listenSource")
-        defaults.set(autoMicOnStart, forKey: "autoMicOnStart")
-        defaults.set(hearEngine, forKey: "hearEngine")
-        defaults.set(micHearEngine, forKey: "micHearEngine")
-        defaults.set(translateEngine, forKey: "translateEngine")
-        defaults.set(roomMicUID, forKey: "roomMicUID")
-        defaults.set(diagnostics, forKey: "diagnostics")
-        defaults.set(notesCapturable, forKey: "notesCapturable")
-        defaults.set(speakerVoices, forKey: "speakerVoices")
-        defaults.set(speakerEveryLine, forKey: "speakerEveryLine")
-        defaults.set(speakerMemory, forKey: "speakerMemory")
-        defaults.set(fixMisheard, forKey: "fixMisheard")
-        defaults.set(askNames, forKey: "askNames")
-    }
+
 
     func resolvedTarget(source: String?) -> String {
         target == "system" ? followSystemTarget(source: source, systemLanguages: Locale.preferredLanguages) : target

@@ -428,18 +428,24 @@ final class AppModel: ObservableObject {
         if settings.speakEnabled { enableSpeaking(true) }
     }
 
+    private let pollQueue = DispatchQueue(label: "com.stephen.ear.poll", qos: .utility)
+    private var pollInFlight = false
+    private var pollTicks = 0
+
     func refresh() {
-        running = listen.isRunning
-        if listen.isRunning && !settings.listensToRoom && systemAudio != .granted { systemAudio = .granted }
-        summary = settings.listensToRoom ? L("麦克风 · \(listen.languageSummary())")
+        let isRunningNow = listen.isRunning
+        if running != isRunningNow { running = isRunningNow }
+        if isRunningNow && !settings.listensToRoom && systemAudio != .granted { systemAudio = .granted }
+        let nextSummary = settings.listensToRoom ? L("麦克风 · \(listen.languageSummary())")
             : settings.hearsBoth ? L("电脑和麦克风 · \(listen.languageSummary())") : listen.languageSummary()
-        candidates = listen.candidates
-        installed = listen.installedLocales
+        if summary != nextSummary { summary = nextSummary }
+        if candidates != listen.candidates { candidates = listen.candidates }
+        if installed != listen.installedLocales { installed = listen.installedLocales }
         let ask = listen.asksLanguage ? listen.askChoices : []
         if ask != languageAsk { languageAsk = ask }
         let fetch = listen.downloading.map { ModelFetch(name: $0.lang.name, since: $0.since, background: $0.background) }
         if fetch != modelFetch { modelFetch = fetch }
-        if !listen.isRunning { cloudDeclined = false }
+        if !isRunningNow { cloudDeclined = false }
         let cloudNow = CloudState(service: listen.cloudService, offered: listen.offersCloud && !cloudDeclined,
                                   listening: listen.cloudListening && !listen.liveListening, back: listen.cloudBack?.name)
         if cloudNow != cloud { cloud = cloudNow }
@@ -452,7 +458,7 @@ final class AppModel: ObservableObject {
         if listen.blockedByModel != modelBlocked { modelBlocked = listen.blockedByModel }
         let notInstalled = !ask.isEmpty && listen.mismatch && ask.allSatisfy { !listen.candidates.contains($0) }
         if notInstalled != languageNotInstalled { languageNotInstalled = notInstalled }
-        if running { status = listen.statusText }
+        if isRunningNow && status != listen.statusText { status = listen.statusText }
     }
 
     func refreshOutputs() {
@@ -462,6 +468,52 @@ final class AppModel: ObservableObject {
     var virtualMic: OutputDevice? { outputs.first(where: \.isVirtualMic) }
 
     // MARK: Permissions (all from the UI, no Terminal)
+
+    func pollPermissions() {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        if mic != micStatus { micStatus = mic }
+        checkProblem()
+        let speech = Recognition.ready
+        if speech != speechOK { speechOK = speech }
+        pollTicks += 1
+        let needTCC = systemAudio != .granted || pollTicks % 10 == 0
+        let needMicUsers = virtualMic != nil
+        let targetUID = settings.speakOutput
+        let tapRan = listen.isRunning && !settings.listensToRoom
+        let ownBundleID = Bundle.main.bundleIdentifier ?? ""
+        guard !pollInFlight else { return }
+        pollInFlight = true
+        var runningApps: [String: String] = [:]
+        if needMicUsers {
+            for app in NSWorkspace.shared.runningApplications {
+                guard let id = app.bundleIdentifier else { continue }
+                runningApps[id] = app.localizedName ?? id
+            }
+        }
+        pollQueue.async { [weak self] in
+            let devices = AudioDevices.outputs()
+            let tccStatus = needTCC ? SystemAudioPermission.status() : nil
+            let readers = needMicUsers ? MicUsers.readers() : []
+            let target = devices.first { !targetUID.isEmpty && $0.uid == targetUID } ?? devices.first(where: \.isVirtualMic)
+            let users: [MicUser] = (needMicUsers && target != nil)
+                ? MicUsers.merge(readers: readers, running: runningApps, virtualMic: target!.id,
+                                 deviceName: AudioDevices.name, ownBundleID: ownBundleID)
+                : []
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pollInFlight = false
+                    if devices.map(\.uid) != self.outputs.map(\.uid) { self.outputs = devices }
+                    if needTCC {
+                        let access = self.systemAudio.next(status: tccStatus, tapRan: tapRan)
+                        if access != self.systemAudio { self.systemAudio = access }
+                    }
+                    if users != self.micUsers { self.micUsers = users }
+                    self.refreshSystemMic()
+                }
+            }
+        }
+    }
 
     func refreshPermissions() {
         let mic = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -1546,8 +1598,8 @@ final class AppModel: ObservableObject {
     private func showLive(spoke src: String) {
         let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
         let (visible, dst) = room ? (liveRoom.src, liveRoom.dst) : (liveMain.src, liveMain.dst)
-        liveSource = visible
-        liveTranslation = dst
+        if liveSource != visible { liveSource = visible }
+        if liveTranslation != dst { liveTranslation = dst }
         if !src.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { heardSpeech(); heardWords() }
         guard settings.displayMode == "bar" else { return }
         overlay.clearStatus()
@@ -2345,10 +2397,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         model.showPanel = { [weak self] in self?.togglePopover() }
         model.openPanel = { [weak self] in if self?.popover.isShown == false { self?.togglePopover() } }
         model.openOnboarding = { [weak self] in self?.showOnboarding() }
+        var lastMenuBar: (live: Bool, badge: BrandImage.Badge, tip: String?)?
         runningObserver = model.$running.combineLatest(model.updates.$update, model.$problem).sink { [weak self] live, update, problem in
             let badge: BrandImage.Badge = problem != nil ? .problem : update != nil ? .update : .none
+            let tip = problem ?? update.map { L("有新版本 \($0.version)") }
+            if let prev = lastMenuBar, prev.live == live && prev.badge == badge && prev.tip == tip { return }
+            lastMenuBar = (live, badge, tip)
             self?.statusItem.button?.image = BrandImage.menuBar(live: live, badge: badge)
-            self?.statusItem.button?.toolTip = problem ?? update.map { L("有新版本 \($0.version)") }
+            self?.statusItem.button?.toolTip = tip
             debugLog("menu bar: badge=\(badge) tooltip=\(problem ?? "-")")
             DockIcon.show(live: live)
         }
@@ -2356,7 +2412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateActivationPolicy() } }
         }
         let poll = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.refreshPermissions() }
+            MainActor.assumeIsolated { self?.model.pollPermissions() }
         }
         pollTimer = poll
         RunLoop.main.add(poll, forMode: .common)
