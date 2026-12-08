@@ -34,7 +34,7 @@ import Testing
             readers: [.init(bundleID: "com.google.Chrome.helper", inputs: [builtIn]),
                       .init(bundleID: "com.google.Chrome.helper", inputs: [virtual]),
                       .init(bundleID: "com.wquguru.cicada", inputs: [virtual])],
-            running: ["com.google.Chrome": "Google Chrome", "com.wquguru.cicada": "知了"],
+            running: ["com.google.Chrome": "Google Chrome", "com.wquguru.cicada": "Ear"],
             virtualMic: virtual, deviceName: { names[$0] }, ownBundleID: "com.wquguru.cicada")
         #expect(users == [MicUser(bundleID: "com.google.Chrome", name: "Google Chrome", state: .virtualMic)])
     }

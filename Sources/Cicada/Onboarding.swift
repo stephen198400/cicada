@@ -510,10 +510,10 @@ struct OnboardingView: View {
 
     private var permissions: some View {
         VStack(alignment: .leading, spacing: 24) {
-            title(L("让知了听到电脑里的声音"), L("字幕和纪要都从这里来。去系统设置打开，回来会自动识别。"))
+            title(L("让Ear听到电脑里的声音"), L("字幕和纪要都从这里来。去系统设置打开，回来会自动识别。"))
             whiteCard { VStack(spacing: 0) {
                 row(icon: "speaker.wave.2", title: L("听电脑里的声音"),
-                    detail: model.systemAudioRefused ? L("在系统设置里打开后，要重新打开知了") : L("只听声音，不录屏幕画面")) {
+                    detail: model.systemAudioRefused ? L("在系统设置里打开后，要重新打开Ear") : L("只听声音，不录屏幕画面")) {
                     if model.systemAudioOK {
                         done(L("已打开"))
                     } else if model.systemAudioRefused {
@@ -709,7 +709,7 @@ struct OnboardingView: View {
 
     private var closing: some View {
         VStack(alignment: .leading, spacing: 24) {
-            title(L("好了，知了在菜单栏"), L("接下来会打开会议记录窗口，之后从右上角的图标找到它。"))
+            title(L("好了，Ear在菜单栏"), L("接下来会打开会议记录窗口，之后从右上角的图标找到它。"))
             menuBarSketch
             HStack(alignment: .top, spacing: 12) {
                 tip(L("开会时点它"), L("开始听，出字幕和纪要"))
