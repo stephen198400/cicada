@@ -155,7 +155,18 @@ final class LingClient: ObservableObject {
 
     var hideKey = false
 
-    var session: URLSession = .shared
+    static let defaultSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.urlCache = nil
+        cfg.httpCookieStorage = nil
+        cfg.httpShouldSetCookies = false
+        cfg.httpMaximumConnectionsPerHost = 12
+        cfg.waitsForConnectivity = false
+        return URLSession(configuration: cfg)
+    }()
+
+    var session: URLSession = LingClient.defaultSession
+    var spacingScale: Double = 1
 
     var hasKey: Bool { key != nil }
     var key: String? {
@@ -187,7 +198,7 @@ final class LingClient: ObservableObject {
         keyState = AIKey.read() == nil ? .none : .unchecked
     }
 
-    func reconfigure() {
+    func reconfigure(immediate: Bool = false) {
         settingsGeneration += 1
         noTemplateKwargs = []
         recheck?.cancel()
@@ -198,7 +209,7 @@ final class LingClient: ObservableObject {
         lastVoice = nil
         keyState = hasKey ? .unchecked : .none
         if hasKey {
-            let wait = config().provider.id == .custom ? 0.8 : 0
+            let wait = !immediate && config().provider.id == .custom ? 0.8 : 0
             recheck = Task { [weak self] in
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                 guard !Task.isCancelled else { return }
@@ -590,18 +601,23 @@ final class LingClient: ObservableObject {
 
     nonisolated static let maxPause: Double = 30
 
-    nonisolated static func retryAfterSeconds(_ value: String?, now: Date = Date()) -> Double? {
-        guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
-        if let seconds = Double(value) { return max(0, seconds) }
+    private nonisolated static let httpDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "GMT")
         f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-        return f.date(from: value).map { max(0, $0.timeIntervalSince(now)) }
+        return f
+    }()
+
+    nonisolated static func retryAfterSeconds(_ value: String?, now: Date = Date()) -> Double? {
+        guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+        if let seconds = Double(value) { return max(0, seconds) }
+        return httpDateFormatter.date(from: value).map { max(0, $0.timeIntervalSince(now)) }
     }
 
     private func rateLimited(_ backoff: Double, retryAfter: Double?, gate: StartGate) -> Double? {
-        let wait = max(backoff, retryAfter ?? 0) + Double.random(in: 0...0.5)
+        let jitter = Double.random(in: 0...0.5) * spacingScale
+        let wait = max(backoff * spacingScale, retryAfter ?? 0) + jitter
         gate.pausedUntil = max(gate.pausedUntil, Date().addingTimeInterval(min(wait, Self.maxPause)))
         return wait <= Self.maxPause ? wait : nil
     }
@@ -862,10 +878,12 @@ final class LingClient: ObservableObject {
     // MARK: Start gate
 
     private final class StartGate {
+        let local: Bool
         var lastStart = Date.distantPast
         var waiting: [(priority: Priority, seq: Int, resume: CheckedContinuation<Void, Never>)] = []
         var pumping = false
         var pausedUntil = Date.distantPast
+        init(local: Bool) { self.local = local }
     }
     private var gates: [String: StartGate] = [:]
     private var seq = 0
@@ -877,11 +895,17 @@ final class LingClient: ObservableObject {
     }
 
     private func gate(_ base: URL? = nil) -> StartGate {
-        let host = Self.server(base ?? config().base)
+        let url = base ?? config().base
+        let host = Self.server(url)
         if let g = gates[host] { return g }
-        let g = StartGate()
+        let isLocal = url?.host.map(AIProvider.isLocal) ?? false
+        let g = StartGate(local: isLocal)
         gates[host] = g
         return g
+    }
+
+    private func spacing(for gate: StartGate) -> TimeInterval {
+        gate.local ? 0 : provider.spacing * spacingScale
     }
 
     @discardableResult
@@ -889,8 +913,10 @@ final class LingClient: ObservableObject {
         let gate = g ?? self.gate()
         let n: Int
         if let ticket { n = ticket } else { seq += 1; n = seq }
-        if gate.waiting.isEmpty && Date().timeIntervalSince(gate.lastStart) >= provider.spacing && gate.pausedUntil <= Date() {
-            gate.lastStart = Date()
+        let step = spacing(for: gate)
+        let now = Date()
+        if gate.waiting.isEmpty && (step == 0 || now.timeIntervalSince(gate.lastStart) >= step) && gate.pausedUntil <= now {
+            gate.lastStart = now
             return n
         }
         await withCheckedContinuation { cont in
@@ -904,7 +930,8 @@ final class LingClient: ObservableObject {
         guard !gate.pumping, !gate.waiting.isEmpty else { return }
         gate.pumping = true
         let now = Date()
-        let wait = max(0, provider.spacing - now.timeIntervalSince(gate.lastStart), gate.pausedUntil.timeIntervalSince(now))
+        let step = spacing(for: gate)
+        let wait = max(0, step - now.timeIntervalSince(gate.lastStart), gate.pausedUntil.timeIntervalSince(now))
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }

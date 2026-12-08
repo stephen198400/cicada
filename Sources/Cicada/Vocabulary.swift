@@ -14,6 +14,7 @@ final class Vocabulary: ObservableObject {
 
     @Published private(set) var terms: [Term] = []
     private let url: URL?
+    private var cachedPromptLines: [String]?
     var onChange: (() -> Void)?
 
     init(url: URL?) {
@@ -129,9 +130,12 @@ final class Vocabulary: ObservableObject {
     }
 
     func promptLines() -> [String] {
-        terms.sorted { ($0.used ?? .distantPast) > ($1.used ?? .distantPast) }.prefix(Self.limit).map {
+        if let cached = cachedPromptLines { return cached }
+        let lines = terms.sorted { ($0.used ?? .distantPast) > ($1.used ?? .distantPast) }.prefix(Self.limit).map {
             $0.heard.isEmpty ? $0.word : "\($0.word) (heard as \($0.heard.joined(separator: ", ")))"
         }
+        cachedPromptLines = lines
+        return lines
     }
 
     struct ImportResult: Equatable { var added = 0; var updated = 0; var skipped: [Int] = [] }
@@ -170,6 +174,7 @@ final class Vocabulary: ObservableObject {
     }
 
     private func save() {
+        cachedPromptLines = nil
         onChange?()
         guard let url else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

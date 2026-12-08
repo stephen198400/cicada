@@ -80,7 +80,7 @@ final class ListenEngine {
     private var liveFailures = 0
     private var liveFellBack = false
     private var liveLost: (at: Date, unsettled: Double)?
-    private var liveEngine: LiveEngine? {
+    var liveEngine: LiveEngine? {
         guard !liveFellBack, !Recognition.cloudOnly,
               let engine = LiveEngine(rawValue: role == .room ? settings.micHearEngine : settings.hearEngine),
               engine != .local, engine.key != nil else { return nil }

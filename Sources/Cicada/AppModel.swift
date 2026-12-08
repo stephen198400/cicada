@@ -260,6 +260,10 @@ final class AppModel: ObservableObject {
         }
         translator.glossary = { [weak self] in self?.notes.glossary ?? [] }
         translator.cloudFirst = { [weak self] in self?.settings.translateEngine == "cloud" }
+        translator.wordList = { [weak self] in
+            guard let self, self.settings.fixMisheard else { return [] }
+            return self.vocabulary.promptLines()
+        }
         translator.fixContext = { [weak self] text in self?.fixes.context(for: text) }
         translator.onFixes = { [weak self] text, edits in self?.fixes.received(text, edits) }
         fixes.onLineFixed = { [weak self] id, line in self?.lineFixed(id, line) }
@@ -286,7 +290,7 @@ final class AppModel: ObservableObject {
         }
         listen.translationOff = { [weak self] in self?.subtitles == "original" }
         roomListen.translationOff = { [weak self] in self?.subtitles == "original" }
-        applyAIService()
+        applyAIService(immediate: true)
 
         installer.speakThrough = { [weak self] text, lang, device in
             await self?.speak.speak(text, language: lang, device: device)
@@ -422,10 +426,15 @@ final class AppModel: ObservableObject {
     }
 
     func launch() async {
-        await listen.refreshInstalledLocales()
-        refresh()
         if settings.hearsRoom { settings.listenSource = "system" }
         if settings.speakEnabled { enableSpeaking(true) }
+        if listen.liveEngine != nil {
+            refresh()
+            Task(priority: .utility) { await listen.refreshInstalledLocales() }
+            return
+        }
+        await listen.refreshInstalledLocales()
+        refresh()
     }
 
     private let pollQueue = DispatchQueue(label: "com.stephen.ear.poll", qos: .utility)
@@ -470,13 +479,12 @@ final class AppModel: ObservableObject {
     // MARK: Permissions (all from the UI, no Terminal)
 
     func pollPermissions() {
-        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
-        if mic != micStatus { micStatus = mic }
         checkProblem()
         let speech = Recognition.ready
         if speech != speechOK { speechOK = speech }
         pollTicks += 1
         let needTCC = systemAudio != .granted || pollTicks % 10 == 0
+        let needMicAuth = micStatus != .authorized || pollTicks % 10 == 0
         let needMicUsers = virtualMic != nil
         let targetUID = settings.speakOutput
         let tapRan = listen.isRunning && !settings.listensToRoom
@@ -491,6 +499,7 @@ final class AppModel: ObservableObject {
             }
         }
         pollQueue.async { [weak self] in
+            let mic = needMicAuth ? AVCaptureDevice.authorizationStatus(for: .audio) : nil
             let devices = AudioDevices.outputs()
             let tccStatus = needTCC ? SystemAudioPermission.status() : nil
             let readers = needMicUsers ? MicUsers.readers() : []
@@ -503,6 +512,7 @@ final class AppModel: ObservableObject {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.pollInFlight = false
+                    if let mic, mic != self.micStatus { self.micStatus = mic }
                     if devices.map(\.uid) != self.outputs.map(\.uid) { self.outputs = devices }
                     if needTCC {
                         let access = self.systemAudio.next(status: tccStatus, tapRan: tapRan)
@@ -691,6 +701,7 @@ final class AppModel: ObservableObject {
         diagnostics.begin()
         speakers.reset()
         if settings.speakerVoices { speakers.warmUp() }
+        translator.warmUp()
         lineForSegment = [:]
         lastHeard = nil
         heldJoin = nil
@@ -1120,12 +1131,12 @@ final class AppModel: ObservableObject {
     func useRecommendedTextModel() {
         guard let first = settings.provider.textModels.first?.id else { return }
         if settings.provider.id == .ling { settings.aiModel = first } else { settings.aiModels[settings.aiProvider] = first }
-        applyAIService()
+        applyAIService(immediate: true)
     }
 
     func switchService(_ kind: AIProvider.Kind, key: String) {
         settings.aiProvider = kind.rawValue
-        applyAIService()
+        applyAIService(immediate: true)
         Task { await ling.setKey(key) }
     }
 
@@ -1134,10 +1145,10 @@ final class AppModel: ObservableObject {
     func switchToLing() {
         guard canSwitchToLing else { return }
         settings.aiProvider = AIProvider.Kind.ling.rawValue
-        applyAIService()
+        applyAIService(immediate: true)
     }
 
-    func applyAIService() {
+    func applyAIService(immediate: Bool = false) {
         let c = settings.aiConfig
         switch c.provider.id {
         case .ling: VoiceCatalog.service = .ming
@@ -1151,7 +1162,7 @@ final class AppModel: ObservableObject {
         }
         Recognition.serverPreferred = c.transcribes
         translator.googleOff = c.provider.id == .custom && settings.aiCustomOnly
-        ling.reconfigure()
+        ling.reconfigure(immediate: immediate)
         listen.aiServiceChanged()
         roomListen.aiServiceChanged()
         applyVoice()
@@ -2234,7 +2245,7 @@ final class AppModel: ObservableObject {
         case "switchToLing": debugLog("switchToLing offered=\(canSwitchToLing)"); switchToLing()
         case "aiTextModel":
             if settings.provider.id == .ling { settings.aiModel = arg } else { settings.aiModels[settings.aiProvider] = arg }
-            applyAIService()
+            applyAIService(immediate: true)
         case "aiVoiceModel": settings.aiVoiceModels[settings.aiProvider] = arg; applyAIService()
         case "aiCustomBase": settings.aiCustomBase = arg; applyAIService()
         case "aiCustomVoiceBase": settings.aiCustomVoiceBase = arg; applyAIService()

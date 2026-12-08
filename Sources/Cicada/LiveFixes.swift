@@ -44,7 +44,7 @@ final class LiveFixes: ObservableObject {
         if let (id, line) = store.lineHeard(as: text), let s = store.session(id) {
             ctx.topic = s.notes?.title ?? (s.renamed == true ? s.title : nil)
             ctx.summary = s.notes?.summary
-            if let i = s.lines.firstIndex(where: { $0.id == line.id }) {
+            if let i = s.lines.lastIndex(where: { $0.id == line.id }) {
                 ctx.recent = s.lines[max(0, i - 3)..<i].map(\.shown)
                 ctx.following = s.lines[(i + 1)..<min(s.lines.count, i + 4)].map(\.shown)
             }

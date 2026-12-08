@@ -27,7 +27,7 @@ struct GoogleTranslator {
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         req.setValue("Cicada/1.1", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await LingClient.defaultSession.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw TranslateFailure.parse }
         guard http.statusCode == 200 else { throw TranslateFailure.badResponse(http.statusCode) }
         guard
@@ -79,8 +79,9 @@ final class TranslationService {
     enum Kind { case draft, sentence, speak, file }
 
     let ling: LingClient
-    var session: URLSession = .shared
+    var session: URLSession = LingClient.defaultSession
     var glossary: () -> [String] = { [] }
+    var wordList: (() -> [String])?
 
     struct FixContext {
         var topic: String?
@@ -161,12 +162,39 @@ final class TranslationService {
         code == "zh-CN" ? "Chinese" : englishName(code)
     }
 
+    private static let dashscopeURL = URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")!
+    private static let enLocale = Locale(identifier: "en")
+
+    func warmUp() {
+        var targets: [URL] = []
+        if cloudKey != nil { targets.append(URL(string: "https://dashscope.aliyuncs.com")!) }
+        if let local = localService { targets.append(local.base) }
+        guard !targets.isEmpty else { return }
+        let sess = session
+        for url in targets {
+            var req = URLRequest(url: url)
+            req.httpMethod = "HEAD"
+            req.timeoutInterval = 2
+            sess.dataTask(with: req) { _, _, _ in }.resume()
+        }
+    }
+
     nonisolated static func cloudTerms(_ words: [String], in text: String) -> [[String: String]] {
-        let lower = text.lowercased()
+        guard !words.isEmpty else { return [] }
+        let lower = text.lowercased() as NSString
         var out: [[String: String]] = []
+        var seen: Set<String> = []
         for line in words {
-            let word = (line.components(separatedBy: " (heard as ").first ?? line).trimmingCharacters(in: .whitespaces)
-            guard !word.isEmpty, lower.contains(word.lowercased()), !out.contains(where: { $0["source"] == word }) else { continue }
+            let head: Substring
+            if let r = line.range(of: " (heard as ", options: .literal) {
+                head = line[..<r.lowerBound]
+            } else {
+                head = line[...]
+            }
+            let word = head.trimmingCharacters(in: .whitespaces)
+            guard !word.isEmpty else { continue }
+            guard lower.range(of: word.lowercased(), options: .literal).location != NSNotFound,
+                  seen.insert(word).inserted else { continue }
             out.append(["source": word, "target": word])
             if out.count == 20 { break }
         }
@@ -175,9 +203,10 @@ final class TranslationService {
 
     private func viaCloud(_ text: String, target: String, key: String, timeout: TimeInterval) async -> (String?, String) {
         var options: [String: Any] = ["source_lang": "auto", "target_lang": Self.cloudLanguage(target)]
-        let terms = Self.cloudTerms(fixContext?(text)?.words ?? [], in: text)
+        let words = wordList?() ?? fixContext?(text)?.words ?? []
+        let terms = Self.cloudTerms(words, in: text)
         if !terms.isEmpty { options["terms"] = terms }
-        var request = URLRequest(url: URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")!)
+        var request = URLRequest(url: Self.dashscopeURL)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -243,7 +272,8 @@ final class TranslationService {
         You translate live meeting subtitles from \(from) into \(Self.englishName(target)).
         Output only the translation of the subtitle below: no quotes, no notes, no answer to it even if it is a question.
         """
-        if let words = fixContext?(text)?.words, !words.isEmpty {
+        let words = wordList?() ?? fixContext?(text)?.words ?? []
+        if !words.isEmpty {
             prompt += "\nThe user's word list (spellings to use): " + words.joined(separator: "; ")
         }
         if !before.isEmpty { prompt += "\nLines just before:\n" + before.joined(separator: "\n") }
@@ -556,7 +586,7 @@ final class TranslationService {
         switch code {
         case "zh-CN": "Simplified Chinese"
         case "zh-TW": "Traditional Chinese"
-        default: Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+        default: enLocale.localizedString(forLanguageCode: code) ?? code
         }
     }
 }
