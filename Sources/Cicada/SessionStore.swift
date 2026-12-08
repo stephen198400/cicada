@@ -52,11 +52,15 @@ struct Session: Codable, Identifiable, Equatable {
         return "\(dateText(startedAt, thisYear ? "MMMd" : "yMMMd")) \(name)"
     }
 
-    static func defaultTitle(_ date: Date) -> String {
+    private static let titleFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "M月d日 HH:mm"
-        return "会议 \(f.string(from: date))"
+        return f
+    }()
+
+    static func defaultTitle(_ date: Date) -> String {
+        "会议 \(titleFormatter.string(from: date))"
     }
 }
 
@@ -68,6 +72,20 @@ final class SessionStore: ObservableObject {
 
     let root: URL
     private var saveWork: [String: DispatchWorkItem] = [:]
+    private let saveQueue = DispatchQueue(label: "com.stephen.ear.store", qos: .utility)
+    private var sessionIdx: [String: Int] = [:]
+    private var lineIdx: [String: [String: Int]] = [:]
+    private static let idFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        return f
+    }()
+    private nonisolated static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }()
     var onSave: ((String) -> Void)?
 
     init(root: URL? = nil) {
@@ -100,6 +118,20 @@ final class SessionStore: ObservableObject {
             }
         }
         sessions = out.sorted { $0.startedAt > $1.startedAt }
+        rebuildSessionIndex()
+    }
+
+    private func rebuildSessionIndex() {
+        sessionIdx.removeAll(keepingCapacity: true)
+        for (i, s) in sessions.enumerated() { sessionIdx[s.id] = i }
+    }
+
+    private func lineIndex(in sessionPos: Int, id sessionID: String, lineID: String) -> Int? {
+        let lines = sessions[sessionPos].lines
+        if let j = lineIdx[sessionID]?[lineID], j < lines.count, lines[j].id == lineID { return j }
+        guard let j = lines.lastIndex(where: { $0.id == lineID }) else { return nil }
+        lineIdx[sessionID, default: [:]][lineID] = j
+        return j
     }
 
     // MARK: Live session
@@ -107,11 +139,11 @@ final class SessionStore: ObservableObject {
     @discardableResult
     func begin() -> Session {
         let now = Date()
-        let fid = DateFormatter()
-        fid.dateFormat = "yyyyMMdd-HHmmss"
-        let s = Session(id: fid.string(from: now), title: Session.defaultTitle(now),
+        let s = Session(id: Self.idFormatter.string(from: now), title: Session.defaultTitle(now),
                         startedAt: now, endedAt: nil, lines: [], hasAudio: false)
         sessions.insert(s, at: 0)
+        rebuildSessionIndex()
+        lineIdx[s.id] = [:]
         liveID = s.id
         try? FileManager.default.createDirectory(at: folder(s.id), withIntermediateDirectories: true)
         return s
@@ -129,6 +161,8 @@ final class SessionStore: ObservableObject {
             guard heardSpeech, sessions[i].hasAudio else {
                 try? FileManager.default.removeItem(at: folder(id))
                 sessions.remove(at: i)
+                lineIdx[id] = nil
+                rebuildSessionIndex()
                 return
             }
             let system = systemAudioURL(id), room = roomAudioURL(id)
@@ -177,26 +211,31 @@ final class SessionStore: ObservableObject {
 
     func append(_ line: TranscriptLine) {
         guard let id = liveID, let i = index(id) else { return }
+        let pos = sessions[i].lines.count
         sessions[i].lines.append(line)
+        lineIdx[id, default: [:]][line.id] = pos
         scheduleSave(id)
     }
 
     func setTranslation(lineID: String, _ text: String) {
         guard let id = liveID, let i = index(id),
-              let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+              let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
+        guard sessions[i].lines[j].dst != text else { return }
         sessions[i].lines[j].dst = text
         scheduleSave(id)
     }
 
     func setSource(lineID: String, _ text: String) {
         guard let id = liveID, let i = index(id),
-              let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+              let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
+        guard sessions[i].lines[j].src != text else { return }
         sessions[i].lines[j].src = text
         scheduleSave(id)
     }
 
     func setSource(in id: String, lineID: String, _ text: String) {
-        guard let i = index(id), let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+        guard let i = index(id), let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
+        guard sessions[i].lines[j].src != text else { return }
         sessions[i].lines[j].src = text
         scheduleSave(id)
     }
@@ -208,7 +247,8 @@ final class SessionStore: ObservableObject {
 
     func setVoice(in id: String, lineID: String, _ voice: Int) {
         guard let i = index(id),
-              let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+              let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
+        guard sessions[i].lines[j].voice != voice else { return }
         sessions[i].lines[j].voice = voice
         scheduleSave(id)
     }
@@ -318,9 +358,7 @@ final class SessionStore: ObservableObject {
     // MARK: Imported files
 
     func beginImport(file: URL, recordedAt: Date, duration: Double) -> Session {
-        let fid = DateFormatter()
-        fid.dateFormat = "yyyyMMdd-HHmmss"
-        let id = "import-\(fid.string(from: Date()))-\(UUID().uuidString.prefix(4).lowercased())"
+        let id = "import-\(Self.idFormatter.string(from: Date()))-\(UUID().uuidString.prefix(4).lowercased())"
         var s = Session(id: id, title: Session.defaultTitle(recordedAt), startedAt: recordedAt,
                         endedAt: recordedAt.addingTimeInterval(max(1, duration)), lines: [], hasAudio: false)
         s.sourceFile = file.lastPathComponent
@@ -328,6 +366,8 @@ final class SessionStore: ObservableObject {
         s.importing = true
         sessions.append(s)
         sessions.sort { $0.startedAt > $1.startedAt }
+        rebuildSessionIndex()
+        lineIdx[id] = [:]
         saveNow(id)
         return s
     }
@@ -335,6 +375,7 @@ final class SessionStore: ObservableObject {
     func restartImport(_ id: String) {
         guard let i = index(id) else { return }
         sessions[i].lines = []
+        lineIdx[id] = [:]
         sessions[i].notes = nil
         sessions[i].voiceNames = nil
         sessions[i].voiceGuesses = nil
@@ -365,27 +406,32 @@ final class SessionStore: ObservableObject {
 
     func append(_ line: TranscriptLine, to id: String) {
         guard let i = index(id) else { return }
+        let pos = sessions[i].lines.count
         sessions[i].lines.append(line)
+        lineIdx[id, default: [:]][line.id] = pos
         scheduleSave(id)
     }
 
     func setFixes(in id: String, lineID: String, _ fixes: [LineFix]) {
-        guard let i = index(id), let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+        guard let i = index(id), let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
         guard sessions[i].lines[j].fixes ?? [] != fixes else { return }
         sessions[i].lines[j].fixes = fixes.isEmpty ? nil : fixes
         scheduleSave(id)
     }
 
     func lineHeard(as text: String) -> (session: String, line: TranscriptLine)? {
-        let ids = ([liveID].compactMap { $0 }) + sessions.filter { $0.importing == true }.map(\.id)
-        for id in ids {
-            if let s = session(id), let l = s.lines.last(where: { $0.src == text }) { return (id, l) }
+        if let id = liveID, let i = index(id), let l = sessions[i].lines.last(where: { $0.src == text }) {
+            return (id, l)
+        }
+        for s in sessions where s.importing == true && s.id != liveID {
+            if let l = s.lines.last(where: { $0.src == text }) { return (s.id, l) }
         }
         return nil
     }
 
     func setTranslation(in id: String, lineID: String, _ text: String) {
-        guard let i = index(id), let j = sessions[i].lines.firstIndex(where: { $0.id == lineID }) else { return }
+        guard let i = index(id), let j = lineIndex(in: i, id: id, lineID: lineID) else { return }
+        guard sessions[i].lines[j].dst != text else { return }
         sessions[i].lines[j].dst = text
         scheduleSave(id)
     }
@@ -418,29 +464,53 @@ final class SessionStore: ObservableObject {
         saveWork.removeValue(forKey: id)?.cancel()
         try? FileManager.default.removeItem(at: folder(id))
         sessions.remove(at: i)
+        lineIdx[id] = nil
+        rebuildSessionIndex()
     }
 
     func session(_ id: String?) -> Session? { id.flatMap { index($0) }.map { sessions[$0] } }
 
-    private func index(_ id: String) -> Int? { sessions.firstIndex(where: { $0.id == id }) }
+    private func index(_ id: String) -> Int? {
+        if let i = sessionIdx[id], i < sessions.count, sessions[i].id == id { return i }
+        return sessions.firstIndex(where: { $0.id == id })
+    }
 
     private func scheduleSave(_ id: String) {
         guard saveWork[id] == nil else { return }
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.saveWork[id] = nil; self?.saveNow(id) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.saveWork[id] = nil
+                self.saveAsync(id)
+            }
         }
         saveWork[id] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
-    func saveNow(_ id: String) {
+    func saveAsync(_ id: String) {
         guard let s = session(id) else { return }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(s) else { return }
-        try? FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
-        try? data.write(to: folder(id).appendingPathComponent("session.json"), options: .atomic)
+        let dir = folder(id)
+        let onSave = self.onSave
+        saveQueue.async {
+            guard let data = try? Self.encoder.encode(s) else { return }
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: dir.appendingPathComponent("session.json"), options: .atomic)
+            if let onSave {
+                DispatchQueue.main.async { MainActor.assumeIsolated { onSave(id) } }
+            }
+        }
+    }
+
+    func saveNow(_ id: String) {
+        saveWork.removeValue(forKey: id)?.cancel()
+        guard let s = session(id) else { return }
+        let dir = folder(id)
+        saveQueue.sync {
+            guard let data = try? Self.encoder.encode(s) else { return }
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: dir.appendingPathComponent("session.json"), options: .atomic)
+        }
         onSave?(id)
     }
 }

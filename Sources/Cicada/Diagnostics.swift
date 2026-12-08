@@ -18,7 +18,7 @@ final class TranslateTrace {
     var fallbacks: [String] { attempts.compactMap { a in a.failure.map { "\(a.provider):\($0)" } } }
 }
 
-struct SentenceTiming: Codable, Identifiable {
+struct SentenceTiming: Codable, Identifiable, Sendable {
     var id = UUID()
     let at: Date
     let side: String
@@ -34,7 +34,7 @@ struct SentenceTiming: Codable, Identifiable {
     var total: Double { (recognize ?? 0) + translate }
 }
 
-struct AICall: Codable {
+struct AICall: Codable, Sendable {
     let at: Date
     let provider: String
     let model: String
@@ -47,6 +47,91 @@ struct AICall: Codable {
     let completionTokens: Int
     var chars = 0
     var firstAudio: Double?
+}
+
+private final class MetricsWriter: @unchecked Sendable {
+    static let shared = MetricsWriter()
+    private let queue = DispatchQueue(label: "com.stephen.ear.metrics", qos: .utility)
+    private let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.sortedKeys]
+        return e
+    }()
+    private var fd: Int32 = -1
+    private var openedPath = ""
+
+    private struct SentenceLine: Encodable {
+        let type = "sentence"
+        let at: Date
+        let side: String
+        let chars: Int
+        let recognize: Double?
+        let queue: Double
+        let translate: Double
+        let voice: Double?
+        let failed: Double
+        let via: String
+        let fallbacks: [String]
+        let firstAudio: Double?
+        init(_ s: SentenceTiming) {
+            at = s.at; side = s.side; chars = s.chars; recognize = s.recognize; queue = s.queue
+            translate = s.translate; voice = s.voice; failed = s.failed; via = s.via
+            fallbacks = s.fallbacks; firstAudio = s.firstAudio
+        }
+    }
+
+    private struct CallLine: Encodable {
+        let type = "call"
+        let at: Date
+        let provider: String
+        let model: String
+        let role: String
+        let priority: String
+        let queue: Double
+        let seconds: Double
+        let outcome: String
+        let promptTokens: Int
+        let completionTokens: Int
+        let chars: Int
+        let firstAudio: Double?
+        init(_ c: AICall) {
+            at = c.at; provider = c.provider; model = c.model; role = c.role; priority = c.priority
+            queue = c.queue; seconds = c.seconds; outcome = c.outcome; promptTokens = c.promptTokens
+            completionTokens = c.completionTokens; chars = c.chars; firstAudio = c.firstAudio
+        }
+    }
+
+    func writeSentence(_ s: SentenceTiming, to dir: URL) {
+        let path = dir.appendingPathComponent("metrics.jsonl").path
+        queue.async { [self] in
+            guard var data = try? encoder.encode(SentenceLine(s)) else { return }
+            data.append(0x0A)
+            append(data, to: path)
+        }
+    }
+
+    func writeCall(_ c: AICall, to dir: URL) {
+        let path = dir.appendingPathComponent("metrics.jsonl").path
+        queue.async { [self] in
+            guard var data = try? encoder.encode(CallLine(c)) else { return }
+            data.append(0x0A)
+            append(data, to: path)
+        }
+    }
+
+    private func append(_ data: Data, to path: String) {
+        if fd < 0 || openedPath != path {
+            if fd >= 0 { close(fd); fd = -1 }
+            fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+            openedPath = fd >= 0 ? path : ""
+        }
+        guard fd >= 0 else { return }
+        data.withUnsafeBytes { buf in
+            guard let base = buf.baseAddress, !buf.isEmpty else { return }
+            _ = Darwin.write(fd, base, buf.count)
+        }
+    }
 }
 
 // MARK: - Recorder
@@ -72,21 +157,29 @@ final class Diagnostics: ObservableObject {
 
     func end() { if startedAt != nil, endedAt == nil { endedAt = Date() } }
 
+    private static func fmt2(_ v: Double) -> String {
+        let hundredths = Int((v * 100).rounded())
+        let sign = hundredths < 0 ? "-" : ""
+        let mag = abs(hundredths)
+        let frac = mag % 100
+        return "\(sign)\(mag / 100).\(frac < 10 ? "0" : "")\(frac)"
+    }
+
     func record(_ s: SentenceTiming) {
         guard enabled() else { return }
         sentences.append(s)
         if sentences.count > 500 { sentences.removeFirst(sentences.count - 500) }
-        write("sentence", s)
-        debugLog(String(format: "diag: %@ recognize=%@ translate=%.2f queue=%.2f via=%@%@", s.side,
-                        s.recognize.map { String(format: "%.2f", $0) } ?? "-", s.translate, s.queue, s.via,
-                        s.fallbacks.isEmpty ? "" : " fallbacks=" + s.fallbacks.joined(separator: ",")))
+        if let dir = folder() { MetricsWriter.shared.writeSentence(s, to: dir) }
+        let rec = s.recognize.map(Self.fmt2) ?? "-"
+        let fb = s.fallbacks.isEmpty ? "" : " fallbacks=" + s.fallbacks.joined(separator: ",")
+        debugLog("diag: \(s.side) recognize=\(rec) translate=\(Self.fmt2(s.translate)) queue=\(Self.fmt2(s.queue)) via=\(s.via)\(fb)")
     }
 
     func record(_ c: AICall) {
         guard enabled() else { return }
         calls.append(c)
         if calls.count > 1000 { calls.removeFirst(calls.count - 1000) }
-        write("call", c)
+        if let dir = folder() { MetricsWriter.shared.writeCall(c, to: dir) }
     }
 
     struct Drafts: Equatable {
@@ -106,24 +199,7 @@ final class Diagnostics: ObservableObject {
         }
     }
 
-    private func write<T: Encodable>(_ type: String, _ value: T) {
-        guard let dir = folder() else { return }
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .iso8601
-        guard let data = try? enc.encode(value), var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-        obj["type"] = type
-        obj.removeValue(forKey: "id")
-        guard var line = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else { return }
-        line.append(0x0A)
-        let url = dir.appendingPathComponent("metrics.jsonl")
-        if let h = try? FileHandle(forWritingTo: url) {
-            h.seekToEndOfFile()
-            h.write(line)
-            try? h.close()
-        } else {
-            try? line.write(to: url)
-        }
-    }
+
 
     // MARK: Summary
 

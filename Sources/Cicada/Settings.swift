@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 
 enum SourceMode: Equatable {
     case auto
@@ -371,21 +372,95 @@ final class AppSettings: ObservableObject {
     }
 }
 
-func debugLog(_ message: String) {
-    if Thread.isMainThread, debugLogCapture != nil { debugLogCapture?.append(message) }
-    let line = "\(Date()) \(message)\n"
-    let path = DevBuild.logPath
-    if let handle = FileHandle(forWritingAtPath: path) {
-        handle.seekToEndOfFile()
-        handle.write(line.data(using: .utf8) ?? Data())
-        handle.closeFile()
-    } else {
-        try? line.write(toFile: path, atomically: true, encoding: .utf8)
+private final class AsyncDebugLog: @unchecked Sendable {
+    static let shared = AsyncDebugLog()
+    private let queue = DispatchQueue(label: "com.stephen.ear.log", qos: .utility)
+    private let lock = OSAllocatedUnfairLock(initialState: (pending: [(Double, String)](), scheduled: false))
+    private var fd: Int32 = -1
+    private var openedPath = ""
+    private var writesSinceStat = 0
+    private var cachedDebug: Bool
+
+    private init() {
+        cachedDebug = UserDefaults.standard.bool(forKey: "debug")
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.cachedDebug = UserDefaults.standard.bool(forKey: "debug")
+        }
+    }
+
+    var isDebug: Bool { cachedDebug }
+
+    func write(_ message: String) {
+        let ts = CFAbsoluteTimeGetCurrent()
+        let shouldSchedule = lock.withLock { state -> Bool in
+            state.pending.append((ts, message))
+            if state.scheduled { return false }
+            state.scheduled = true
+            return true
+        }
+        if shouldSchedule {
+            queue.async { [self] in drain() }
+        }
+    }
+
+    func flush() {
+        queue.sync { drain() }
+    }
+
+    private func drain() {
+        let batch = lock.withLock { state -> [(Double, String)] in
+            state.scheduled = false
+            let items = state.pending
+            state.pending.removeAll(keepingCapacity: true)
+            return items
+        }
+        guard !batch.isEmpty else { return }
+        let handle = ensureFD(DevBuild.logPath)
+        guard handle >= 0 else { return }
+        var out = String()
+        out.reserveCapacity(batch.count * 80)
+        for (ts, msg) in batch {
+            out.append(Date(timeIntervalSinceReferenceDate: ts).description)
+            out.append(" ")
+            out.append(msg)
+            out.append("\n")
+        }
+        out.withUTF8 { buf in
+            guard let base = buf.baseAddress, !buf.isEmpty else { return }
+            _ = Darwin.write(handle, base, buf.count)
+        }
+    }
+
+    private func ensureFD(_ path: String) -> Int32 {
+        if fd >= 0 && openedPath == path {
+            writesSinceStat += 1
+            if writesSinceStat < 64 { return fd }
+            writesSinceStat = 0
+            var st = stat()
+            if fstat(fd, &st) == 0 && st.st_nlink > 0 { return fd }
+            close(fd)
+            fd = -1
+        } else if fd >= 0 {
+            close(fd)
+            fd = -1
+        }
+        let next = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        if next >= 0 {
+            fd = next
+            openedPath = path
+            writesSinceStat = 0
+        }
+        return fd
     }
 }
 
+func debugLog(_ message: String) {
+    if Thread.isMainThread, debugLogCapture != nil { debugLogCapture?.append(message) }
+    AsyncDebugLog.shared.write(message)
+}
+
 func contentLog(_ message: @autoclosure () -> String) {
-    if UserDefaults.standard.bool(forKey: "debug") { debugLog(message()) }
+    if AsyncDebugLog.shared.isDebug { debugLog(message()) }
 }
 
 extension AppSettings: FixSwitches {}
