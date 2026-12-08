@@ -17,17 +17,17 @@ enum Fbank {
         pow(0.5 - 0.5 * cos(2 * Float.pi * Float($0) / Float(frameLength - 1)), 0.85)
     }
 
-    private static let melBanks: [Float] = {
+    private static let melBanksT: [Float] = {
         func mel(_ f: Double) -> Double { 1127 * log(1 + f / 700) }
         let cols = fftSize / 2 + 1
         let lo = mel(20), hi = mel(8000), delta = (hi - lo) / Double(bins + 1)
-        var w = [Float](repeating: 0, count: bins * cols)
+        var w = [Float](repeating: 0, count: cols * bins)
         for m in 0..<bins {
             let left = lo + Double(m) * delta, center = left + delta, right = center + delta
             for k in 0..<(fftSize / 2) {
                 let x = mel(Double(k) * 16000 / Double(fftSize))
                 let v = min((x - left) / (center - left), (right - x) / (right - center))
-                if v > 0 { w[m * cols + k] = Float(v) }
+                if v > 0 { w[k * bins + m] = Float(v) }
             }
         }
         return w
@@ -96,15 +96,7 @@ enum Fbank {
         }
 
         var out = [Float](repeating: 0, count: frames * bins)
-        cblas_sgemm(
-            CblasRowMajor, CblasNoTrans, CblasTrans,
-            Int32(frames), Int32(bins), Int32(cols),
-            1.0,
-            powerMatrix, Int32(cols),
-            melBanks, Int32(cols),
-            0.0,
-            &out, Int32(bins)
-        )
+        vDSP_mmul(powerMatrix, 1, melBanksT, 1, &out, 1, vDSP_Length(frames), vDSP_Length(bins), vDSP_Length(cols))
         var floorVal: Float = .ulpOfOne
         var total = Int32(frames * bins)
         vDSP_vthr(out, 1, &floorVal, &out, 1, vDSP_Length(frames * bins))

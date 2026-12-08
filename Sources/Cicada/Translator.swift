@@ -163,7 +163,7 @@ final class TranslationService {
     }
 
     private static let dashscopeURL = URL(string: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")!
-    private static let enLocale = Locale(identifier: "en")
+    private nonisolated static let enLocale = Locale(identifier: "en")
 
     func warmUp() {
         var targets: [URL] = []
