@@ -4,13 +4,10 @@ cd "$(dirname "$0")/.."
 
 ARCH="${ARCH:-$(uname -m)}"
 swift build -c release --arch "$ARCH" --product Cicada
-swift build -c release --product CicadaIcon
 BIN=$(swift build -c release --arch "$ARCH" --show-bin-path)
-HOST_BIN=$(swift build -c release --show-bin-path)
 
 APP=build/ListenMe.app
-ICONSET=build/AppIcon.iconset
-rm -rf "$APP" "$ICONSET" build/LiveSubs.app build/Cicada.app build/Ear.app
+rm -rf "$APP" build/AppIcon.iconset build/LiveSubs.app build/Cicada.app build/Ear.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BIN/Cicada" "$APP/Contents/MacOS/Cicada"
@@ -18,7 +15,6 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/sample/sample.m4a "$APP/Contents/Resources/"
 cp -R Resources/models/SpeakerEmbedding.mlpackage "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
-cp -R Resources/zh-Hans.lproj "$APP/Contents/Resources/zh-Hant.lproj"
 
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(tr -d '[:space:]' < VERSION)" "$PLIST"
@@ -35,10 +31,7 @@ if [[ -n "${BUILD_NUMBER:-}" ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
 fi
 
-ICON_FLAGS=()
-[[ "${RELEASE:-}" == 1 ]] || ICON_FLAGS=(--dev)
-"$HOST_BIN/CicadaIcon" ${ICON_FLAGS[@]+"${ICON_FLAGS[@]}"} "$ICONSET"
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$PLIST")
 SIGN_FLAGS=(--sign -)

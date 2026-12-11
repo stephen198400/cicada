@@ -10,36 +10,16 @@ struct Lang: Equatable {
 
 let sourceLanguages: [Lang] = [
     .init(name: "English", locale: "en-US", code: "en"),
-    .init(name: "日本語", locale: "ja-JP", code: "ja"),
     .init(name: "中文", locale: "zh-CN", code: "zh-CN"),
-    .init(name: "한국어", locale: "ko-KR", code: "ko"),
-    .init(name: "Español", locale: "es-ES", code: "es"),
-    .init(name: "Français", locale: "fr-FR", code: "fr"),
-    .init(name: "Deutsch", locale: "de-DE", code: "de"),
-    .init(name: "Português", locale: "pt-BR", code: "pt"),
 ]
 
 let targetLanguages: [Lang] = [
     .init(name: "简体中文", locale: "zh-Hans", code: "zh-CN"),
-    .init(name: "繁體中文", locale: "zh-Hant", code: "zh-TW"),
     .init(name: "English", locale: "en", code: "en"),
-    .init(name: "日本語", locale: "ja", code: "ja"),
-    .init(name: "한국어", locale: "ko", code: "ko"),
-    .init(name: "Español", locale: "es", code: "es"),
-    .init(name: "Français", locale: "fr", code: "fr"),
-    .init(name: "Deutsch", locale: "de", code: "de"),
-    .init(name: "Português", locale: "pt", code: "pt"),
 ]
 
 func translationCode(forSystemLanguage id: String) -> String {
-    let locale = Locale(identifier: id)
-    let lang = locale.language.languageCode?.identifier ?? "en"
-    guard lang == "zh" else { return lang }
-    let script = locale.language.script?.identifier
-    let region = locale.region?.identifier
-    if script == "Hant" { return "zh-TW" }
-    if script == nil, let region, ["TW", "HK", "MO"].contains(region) { return "zh-TW" }
-    return "zh-CN"
+    Locale(identifier: id).language.languageCode?.identifier == "zh" ? "zh-CN" : "en"
 }
 
 func myLanguage(systemLanguages prefs: [String]) -> String {

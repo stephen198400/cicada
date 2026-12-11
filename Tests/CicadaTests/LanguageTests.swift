@@ -3,9 +3,9 @@ import Testing
 
 @Suite struct LanguageTests {
     @Test(arguments: [
-        ("zh-Hans-CN", "zh-CN"), ("zh-Hans-CA", "zh-CN"), ("zh-Hant-TW", "zh-TW"),
-        ("zh-TW", "zh-TW"), ("zh-HK", "zh-TW"), ("zh-CN", "zh-CN"),
-        ("en-CA", "en"), ("ja-JP", "ja"), ("pt-BR", "pt"),
+        ("zh-Hans-CN", "zh-CN"), ("zh-Hans-CA", "zh-CN"), ("zh-Hant-TW", "zh-CN"),
+        ("zh-TW", "zh-CN"), ("zh-HK", "zh-CN"), ("zh-CN", "zh-CN"),
+        ("en-CA", "en"), ("ja-JP", "en"), ("pt-BR", "en"),
     ])
     func systemLanguageMapsToTranslationCode(id: String, code: String) {
         #expect(translationCode(forSystemLanguage: id) == code)
@@ -18,7 +18,7 @@ import Testing
     }
 
     private let english = sourceLanguages.first { $0.code == "en" }!
-    private let japanese = sourceLanguages.first { $0.code == "ja" }!
+    private let japanese = Lang(name: "日本語", locale: "ja-JP", code: "ja")
 
     @Test func detectionScoreFollowsConfidence() {
         let text = "hello there everyone"
@@ -53,7 +53,7 @@ import Testing
 @Suite struct FollowSystemTests {
     @Test(arguments: [
         (["zh-Hans-CN"], "zh-CN"), (["en-US"], "en"), (["en-CA", "zh-Hans-CA"], "zh-CN"),
-        (["ja-JP", "zh-Hant-TW"], "zh-TW"), (["ja-JP", "en-US"], "ja"), ([String](), "zh-CN"),
+        (["ja-JP", "zh-Hant-TW"], "zh-CN"), (["ja-JP", "en-US"], "en"), ([String](), "zh-CN"),
     ])
     func myLanguageIsChineseWhenListed(prefs: [String], mine: String) {
         #expect(myLanguage(systemLanguages: prefs) == mine)
@@ -76,7 +76,7 @@ import Testing
 
     @Test func speakLocaleComesFromMyLanguage() {
         #expect(speakLocale(forLanguage: "zh-TW") == "zh-CN")
-        #expect(speakLocale(forLanguage: "ja") == "ja-JP")
+        #expect(speakLocale(forLanguage: "ja") == "en-US")
         #expect(speakLocale(forLanguage: "it") == "en-US")
     }
 
@@ -84,7 +84,7 @@ import Testing
         let locales = { (l: [Lang]) in l.map(\.locale) }
         #expect(locales(likelySourceLanguages(last: nil, systemLanguages: ["zh-Hans-CN"])) == ["zh-CN", "en-US"])
         #expect(locales(likelySourceLanguages(last: nil, systemLanguages: ["zh-Hant-TW", "en-US"])) == ["zh-CN", "en-US"])
-        #expect(locales(likelySourceLanguages(last: "ja-JP", systemLanguages: ["fr-FR", "en-GB"])) == ["ja-JP", "fr-FR", "en-US"])
+        #expect(locales(likelySourceLanguages(last: "zh-CN", systemLanguages: ["fr-FR", "en-GB"])) == ["zh-CN", "en-US"])
         #expect(locales(likelySourceLanguages(last: "xx", systemLanguages: ["it-IT"])) == ["en-US"])
     }
 

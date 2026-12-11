@@ -112,22 +112,18 @@ struct BrandMark: View {
 }
 
 enum BrandImage {
-    static let mark: NSImage = {
-        NSImage(size: NSSize(width: 100, height: 100), flipped: true) { rect in
-            guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            c.scaleBy(x: rect.width / 100, y: rect.height / 100)
-            CicadaLogo.drawIcon(c, unit: abs(c.ctm.a))
-            return true
-        }
-    }()
+    static let mark: NSImage = NSImage(named: NSImage.applicationIconName) ?? NSApp.applicationIconImage
 
     enum Badge { case none, update, problem }
 
     static func menuBar(live: Bool, badge: Badge = .none) -> NSImage {
-        let img = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
-            guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            c.translateBy(x: 1, y: 0.4); c.scaleBy(x: 0.19, y: 0.19); c.translateBy(x: -8, y: -16)
-            CicadaLogo.drawTemplate(c, color: CGColor(gray: 0, alpha: live ? 1 : 0.4))
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+        let symbol = NSImage(systemSymbolName: "person.3.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) ?? NSImage()
+        let img = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { rect in
+            let s = symbol.size
+            let origin = NSPoint(x: (rect.width - s.width) / 2, y: (rect.height - s.height) / 2)
+            symbol.draw(in: NSRect(origin: origin, size: s), from: .zero, operation: .sourceOver, fraction: live ? 1 : 0.4)
             return true
         }
         img.isTemplate = true
