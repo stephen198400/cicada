@@ -118,12 +118,12 @@ enum BrandImage {
 
     static func menuBar(live: Bool, badge: Badge = .none) -> NSImage {
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-        let symbol = NSImage(systemSymbolName: "person.3.fill", accessibilityDescription: nil)?
+        let symbol = NSImage(systemSymbolName: live ? "person.3.fill" : "person.3", accessibilityDescription: nil)?
             .withSymbolConfiguration(config) ?? NSImage()
         let img = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { rect in
             let s = symbol.size
             let origin = NSPoint(x: (rect.width - s.width) / 2, y: (rect.height - s.height) / 2)
-            symbol.draw(in: NSRect(origin: origin, size: s), from: .zero, operation: .sourceOver, fraction: live ? 1 : 0.4)
+            symbol.draw(in: NSRect(origin: origin, size: s), from: .zero, operation: .sourceOver, fraction: 1)
             return true
         }
         img.isTemplate = true
