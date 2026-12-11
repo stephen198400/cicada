@@ -1446,7 +1446,7 @@ struct MeetingEndingStrip: View {
             }
             HStack(spacing: 8) {
                 SoftButton(L("继续记录"), dark: true) { model.keepRecording() }
-                SoftButton(L("现在结束")) { model.stop() }
+                SoftButton(L("现在结束")) { model.requestStop() }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
