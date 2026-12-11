@@ -41,8 +41,8 @@ In meetings or livestreams, ListenMe gives you live bilingual subtitles and writ
 
 | Platform | Requirements | Notes |
 |---|---|---|
-| Mac | macOS 14.4+, Apple silicon / Intel | Full feature set. On-device recognition on Apple silicon (works without a key); Intel needs a Ling key (speech recognized by Ming) |
-| Windows | Windows 10 2004+, x64 / ARM64 | Needs an AI service key (Ling, OpenRouter, ZenMux, etc.); see [windows/](windows/README.md) |
+| Mac | macOS 14.4+, Apple silicon / Intel | Full feature set. On-device recognition on Apple silicon (works without a key); Intel needs a cloud recognition service (Scribe or Qwen) |
+| Windows | Windows 10 2004+, x64 / ARM64 | Needs an AI service key (OpenRouter, ZenMux, etc.); see [windows/](windows/README.md) |
 | Linux | Ubuntu 22.04 / 24.04 desktop | Needs an AI service key; the notes window is visible in screen sharing; see [linux/](linux/README.md) |
 | Android | Android 10+ | Needs an AI service key; subtitles for videos and streams, face-to-face interpreting; see [android/](android/README.md) |
 | iPhone / iPad | iOS / iPadOS 26+ | Public beta on TestFlight. On-device recognition (works without a key); listens to the room, and to other apps through a screen broadcast; face-to-face interpreting; see [below](#iphone-and-ipad) |
@@ -73,15 +73,15 @@ Hold the right `⌥` key and speak so the other side hears your translated voice
 
 On a Mac, you can also turn on **Hands-free** in **Settings › Interpreting**: just start talking while listening to a meeting, the meeting audio automatically ducks, and your translated voice goes out after a 1-second pause. It pauses while the mic is on, and we recommend switching back to the talk key when others are nearby so their voices aren't mistaken for yours.
 
-Turning on interpreting switches the system microphone to BlackHole 2ch, a virtual driver you can download and install with one click. With a Ling API key, you can use natural voices or clone your own voice from an 8 to 30 second recording; without a key, you can still use built-in macOS voices. Windows and Linux interpreting, and Android's In person, can use your own voice too, cloned from a 10 to 15 second recording with a Ling key.
+Turning on interpreting switches the system microphone to BlackHole 2ch, a virtual driver you can download and install with one click. With a voice model on your own OpenAI-compatible service, the other side hears a natural voice; without one, built-in macOS voices are used.
 
 <p align="center">
-  <img src="docs/interpreting.png" width="640" alt="Interpreting settings showing the right Option talk key, target language, Ming voice previews, and macOS voices">
+  <img src="docs/interpreting.png" width="640" alt="Interpreting settings showing the right Option talk key, target language, voice previews, and macOS voices">
 </p>
 
 ### Meeting records
 
-Bilingual transcripts, notes, and raw audio recordings are saved on your device. Click any line to play from that point while the text highlights and scrolls along. The on-device voiceprint model automatically separates speakers (and fills in their names when a Ling key is set), and you can rename or merge them anytime if someone is misidentified. On the Mac, name a speaker and click **Remember this voice** (check with them first) and later meetings recognize them; the voiceprint stays on this Mac, and **Settings › General › Remember speakers** manages or deletes it. Right now "you" in the record only covers what you say while holding the talk key; capturing what you say directly in the meeting is on the [roadmap](#roadmap).
+Bilingual transcripts, notes, and raw audio recordings are saved on your device. Click any line to play from that point while the text highlights and scrolls along. The on-device voiceprint model automatically separates speakers (and an AI service fills in their names), and you can rename or merge them anytime if someone is misidentified. On the Mac, name a speaker and click **Remember this voice** (check with them first) and later meetings recognize them; the voiceprint stays on this Mac, and **Settings › General › Remember speakers** manages or deletes it. Right now "you" in the record only covers what you say while holding the talk key; capturing what you say directly in the meeting is on the [roadmap](#roadmap).
 
 After a meeting, you can generate notes retroactively, click the summary, a conclusion or a to-do in the main window to fix it in place, use **Transcribe Again** on the recording if the wrong language was picked, export to Markdown, Word, and SRT subtitles, or transcribe local audio and video files via **File › Import Recording or Video…**. On the Mac, **Copy Notes** (⇧⌘C) pastes into Feishu, Notion or Word with its headings, lists and fishbone picture, and as Markdown into a chat. Turn on **Settings › General › Save to folder** and each meeting is also automatically saved as Markdown (with frontmatter at the top for agents) into an Obsidian vault or another folder, updating automatically whenever you rename it or regenerate its notes.
 
@@ -93,11 +93,11 @@ Click **Share…** to generate a link to the notes (optionally including the ful
 
 ## Privacy & Permissions
 
-**Apple silicon Macs**: Recording and speech recognition run on your computer; audio never leaves it. Only the recognized text is sent out (for translation and meeting notes). Exceptions: the lines you speak during interpreting with a Ling key configured, clicking **Use Ling for Now**, or switching to a self-hosted service in **Settings › AI Service** will send audio to the corresponding service. Without an API key, live subtitles, translation, meeting records, and interpreting all work for free. Live notes, one-step voice translation, and voice cloning require your own Ling (Ant Group's LLM service) API key. An hour of meetings costs roughly ¥0.15 to ¥1 RMB, and Ling provides ¥10 of free credit every month, enough for 10 to 50 hours.
+**Apple silicon Macs**: Recording and speech recognition run on your computer by default, and only the recognized text is sent out (for translation and meeting notes). Exceptions: choosing Scribe or Qwen recognition, or a recognition model on your own service, in **Settings › AI Service** sends audio to that service. Without any key, live subtitles, translation, meeting records and interpreting all still work; live notes need an AI service.
 
-**iPhone and iPad**: Like Apple silicon Macs, recording and speech recognition run on the device; only the recognized text is sent out (for translation and notes). Subtitles, translation and meeting records work without a key; live notes need a Ling key or another AI service.
+**iPhone and iPad**: Like Apple silicon Macs, recording and speech recognition run on the device; only the recognized text is sent out (for translation and notes). Subtitles, translation and meeting records work without a key; live notes need an AI service.
 
-**Intel Macs, Windows, Linux, Android**: Speech recognition runs in the cloud and requires an AI service key; audio is sent in segments to Ling's Ming or your chosen service (OpenRouter, ZenMux, etc.). Recordings and meeting records still stay only on your device.
+**Intel Macs, Windows, Linux, Android**: Speech recognition runs in the cloud and requires an AI service key; audio is sent in segments to the service you chose. Recordings and meeting records still stay only on your device.
 
 The Mac app only asks for a permission when you use the corresponding feature, and everything else works normally if you decline:
 
@@ -108,7 +108,7 @@ The Mac app only asks for a permission when you use the corresponding feature, a
 | Input Monitoring | Detects the right `⌥` key (doesn't block or log other keys) | Switch to a `⌃`/`⌘` shortcut to skip this permission |
 | Administrator password | Installs the BlackHole 2ch virtual microphone (asked once) | The other side can't hear interpreting; everything else works |
 
-- **Transparent networking**: Only connects to the internet for translation (`translate.googleapis.com`), your configured AI service (such as `api.ant-ling.com`), downloading the Apple-notarized BlackHole driver (verified against SHA-256), and checking GitHub once a day for updates. No analytics, no tracking, and no server of our own.
+- **Transparent networking**: Only connects to the internet for translation (`translate.googleapis.com`), your configured AI service (such as `api.elevenlabs.io`, `dashscope.aliyuncs.com`), downloading the Apple-notarized BlackHole driver (verified against SHA-256), and checking GitHub once a day for updates. No analytics, no tracking, and no server of our own.
 - **Local storage**: Records and recordings live in `~/Library/Application Support/LiveSubs`. Your key and voice sample are readable only by your current system account and excluded from Time Machine and logs.
 - **Hidden from screen capture**: On Mac, screen sharing, screen recordings, and screenshots cannot capture the notes window. You can manually turn on **Show in screen sharing** when recording a demo.
 
@@ -116,25 +116,25 @@ The Mac app only asks for a permission when you use the corresponding feature, a
 
 The table below shows the setup on Apple silicon Macs. When using a self-hosted service (**Other (OpenAI-compatible)**), you can turn on **Send audio and text only to your service** in **Settings › AI Service** to bypass Google completely.
 
-| Feature | With a Ling key | Without a key / fallback |
+| Feature | With AI services set up | Without a key / fallback |
 |---|---|---|
-| Speech recognition and language detection | Apple `SpeechAnalyzer` / `SpeechTranscriber` (on device); macOS 14.4–15 uses `SFSpeechRecognizer` (on device, needs Dictation) | Same |
-| Translating finished sentences | Ling `Ling-3.1-flash` (can be changed to `Ling-3.0-flash` in Settings › AI Service) | Google Translate → Apple `Translation` (on device, macOS 26 only) |
-| Translating the sentence still being spoken | Google Translate | Shows original text until replaced by the full-sentence translation |
-| Live notes and post-meeting full version | Ling `Ling-3.1-flash` | Not available |
-| Checking if the key works | Ling `Ling-3.0-tiny` (1 token) | — |
-| Interpreting: hearing and translating | Ming `Ming-3.0-audio-flash` (one step) | Apple on-device recognition + translation chain above |
-| Interpreting: voice output and voice cloning | Ming `Ming-3.0-tts-0.5B` | Built-in Mac voices (`AVSpeechSynthesizer`), no cloning |
+| Speech recognition and language detection | Apple on device by default, or ElevenLabs Scribe v3 Live / Qwen streaming recognition (chosen separately for the computer and the mic) | Apple `SpeechAnalyzer` / `SpeechTranscriber` (on device); macOS 14.4–15 uses `SFSpeechRecognizer` (on device, needs Dictation) |
+| Translating finished sentences | `qwen-mt-flash` (Alibaba Cloud Model Studio); your text model takes over on a timeout or when offline | Google Translate → Apple `Translation` (on device, macOS 26 only) |
+| Translating the sentence still being spoken | A nearby (LAN) service if you have one, otherwise Google Translate | Shows original text until replaced by the full-sentence translation |
+| Live notes and post-meeting full version | Your text model (any OpenAI-compatible service) | Not available |
+| Interpreting: hearing and translating | Apple on-device recognition + the translation chain above | Same |
+| Interpreting: voice output | The voice model on your service | Built-in Mac voices (`AVSpeechSynthesizer`) |
 | Speaker identification | WeSpeaker ResNet34-LM (bundled, runs on device via Core ML) | Same |
 
-## Setting up a Ling API key
+## Setting up AI services
 
-1. Sign up and log in on the [Ling open platform](https://chat.ant-ling.com/platform/api), create a token, and copy the key starting with `sk-`.
-2. Open **Settings › AI Service** in ListenMe (or the banner at the top of the notes window), paste the key, and save.
+Everything is in **Settings › AI Service**:
 
-**Can't sign up for Ling?** At the top right of **Settings › AI Service** (or by clicking **Can't use Ling?** during onboarding), you can switch to OpenRouter, ZenMux, OpenAI, or any OpenAI-compatible service (including local or LAN services like Ollama, vLLM, SGLang, Qwen3-ASR, and Whisper).
+1. **Cloud services**: paste an ElevenLabs key for Scribe v3 Live recognition, and an Alibaba Cloud Model Studio (DashScope) key for `qwen-mt-flash` translation and Qwen recognition.
+2. **Local and other services (OpenAI-compatible)**: enter the address, key and model for text (notes and translation fallback), voice (interpreting) and hearing. It works with local or LAN services such as Ollama, vLLM, SGLang, Qwen3-ASR and Whisper, or any hosted OpenAI-compatible API.
+3. **Which service for each use**: pick recognition for the computer and for the mic, translation, notes and the interpreting voice.
 
-After switching, live notes and full-sentence translation still work, and OpenRouter and ZenMux can also use natural Gemini voices for interpreting; one-step voice translation and voice cloning are supported only by Ling. With a self-hosted service, notes and speaker naming can use a stronger model of their own, or connect to another service (enter its own address and key); search for models in the list, or type one in directly if it isn't found. When Windows, Linux, or Android switches to another service, listening to the other side also goes through the new service, so subtitles run 1–2 seconds behind Ling. If a connection fails, Settings tells you directly whether it's a key, model, or proxy issue (see the [setup page](https://cicada.indaloop.app/en/start/#proxy) for proxy details).
+If a connection fails, Settings tells you whether it's the key, the model or a proxy.
 
 ## Requirements & Installation
 
@@ -142,7 +142,7 @@ Installers are on the [Releases page](https://github.com/stephen198400/cicada/re
 
 ### Mac
 
-Requires macOS 14.4+ (Apple silicon and Intel). On Apple silicon with macOS 14.4–15, first go to **System Settings › Keyboard** to turn on **Dictation** and add the languages you want heard; macOS 26 uses the new on-device model directly without needing Dictation; Intel Macs use cloud-based Ming recognition and require a Ling key.
+Requires macOS 14.4+ (Apple silicon and Intel). On Apple silicon with macOS 14.4–15, first go to **System Settings › Keyboard** to turn on **Dictation** and add the languages you want heard; macOS 26 uses the new on-device model directly without needing Dictation; Intel Macs can't recognize on device and need a cloud recognition service (Scribe or Qwen).
 
 Download `ListenMe-<version>-macOS-AppleSilicon.dmg` or `ListenMe-<version>-macOS-Intel.dmg` and drag ListenMe into Applications (verify with `shasum -a 256 ListenMe-*.dmg`). The app is signed and notarized by Apple, so it opens with a double-click. Follow the onboarding guide to grant permissions and try the sample meeting.
 
@@ -164,7 +164,7 @@ Requires Android 10+. Download and install `Cicada-<version>-Android.apk`; on An
 
 ### iPhone and iPad
 
-Requires iOS / iPadOS 26+. The app is in public beta: install TestFlight from the App Store, then open [the invite link](https://testflight.apple.com/join/6qzpqJQf) on your iPhone or iPad. Speech is recognized on the device, and **Auto-detect** picks the language. Subtitles, translation and meeting records work without a key; live notes need a Ling key, OpenRouter, ZenMux or your own service.
+Requires iOS / iPadOS 26+. The app is in public beta: install TestFlight from the App Store, then open [the invite link](https://testflight.apple.com/join/6qzpqJQf) on your iPhone or iPad. Speech is recognized on the device, and **Auto-detect** picks the language. Subtitles, translation and meeting records work without a key; live notes need an AI service.
 
 It listens to the room through the microphone, and **Face-to-Face Interpreting** speaks the translation through the speaker (hands-free too). To hear another app, such as an X Space or a video, choose **Phone's sound** under **Audio source** and start the screen broadcast; call apps with echo cancellation come through silent, and what you say in a Space isn't included. It can't speak into other apps. Recordings and videos import from Files, Photos or the share sheet. Records use the Mac's format and export to Markdown, Word and SRT or a share link, and it can remember people by voice. While listening, it shows in a Live Activity and the Dynamic Island; the Action Button, Control Center and Siri start it.
 

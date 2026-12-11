@@ -41,8 +41,8 @@
 
 | 平台 | 系统要求 | 说明 |
 |---|---|---|
-| Mac | macOS 14.4+，Apple 芯片 / Intel | 功能最全。Apple 芯片本机识别（不填 key 也能用），Intel 版需 Ling key（识别走 Ming） |
-| Windows | Windows 10 2004+，x64 / ARM64 | 需 Ling、OpenRouter、ZenMux 等 AI 服务 key，见 [windows/](windows/README.md) |
+| Mac | macOS 14.4+，Apple 芯片 / Intel | 功能最全。Apple 芯片本机识别（不填 key 也能用），Intel 版需要云端识别服务（Scribe 或 Qwen） |
+| Windows | Windows 10 2004+，x64 / ARM64 | 需 OpenRouter、ZenMux 等 AI 服务 key，见 [windows/](windows/README.md) |
 | Linux | Ubuntu 22.04 / 24.04 桌面版 | 需 AI 服务 key；纪要窗会被屏幕共享看到，见 [linux/](linux/README.md) |
 | Android | Android 10+ | 需 AI 服务 key；视频与直播字幕、面对面互译，见 [android/](android/README.md) |
 | iPhone / iPad | iOS / iPadOS 26+ | TestFlight 公开测试。本机识别（不填 key 也能用）；用麦克风听现场，也能通过屏幕广播听其他 app；面对面互译，见[下文](#iphone-和-ipad) |
@@ -73,15 +73,15 @@ Mac 上点按钮旁的小箭头能单独换麦克风（比如 iPhone 或会议�
 
 Mac 上还能在“设置 › 同声传译”打开“不用按键”：听会时直接开口，会议声音会自动压低，停顿 1 秒后译文就说出去。打开麦克风时它会暂停，身边有人时也建议改回按键，免得把别人的话当成你。
 
-开启后会把系统麦克风切到一键下载安装的虚拟驱动 BlackHole 2ch。填了 Ling API key 可以用自然人声，或用 8 到 30 秒录音克隆你自己的声音；不填也能用 Mac 自带语音。Windows、Linux 的同传和 Android 的面对面也能用你自己的声音，填了 Ling key 后录 10 到 15 秒即可。
+开启后会把系统麦克风切到一键下载安装的虚拟驱动 BlackHole 2ch。在自己的兼容 OpenAI 服务里配了语音模型，对方听到的是自然人声；没配就用 macOS 自带的声音。
 
 <p align="center">
-  <img src="docs/interpreting.png" width="640" alt="同声传译设置页，包含按住右 Option 键说话、目标语言、Ming 声音试听与本机声音选择">
+  <img src="docs/interpreting.png" width="640" alt="同声传译设置页，包含按住右 Option 键说话、目标语言、声音试听与本机声音选择">
 </p>
 
 ### 会议记录
 
-双语记录、纪要和原始录音都存在本机。点任意一句就能从那儿回放，文字跟着高亮滚动。本机声纹模型会自动区分说话人（填了 Ling key 会填上名字），认错了随时改名或合并。Mac 上给说话人写上名字后点“记住这个声音”（先确认对方知道），以后的会议会直接认出这个人；声纹只存在本机，可在“设置 › 通用 › 记住说话人”里管理和删除。目前记录里的你只包含按住说话键说的话，会上直接开口的部分见[路线图](#路线图)。
+双语记录、纪要和原始录音都存在本机。点任意一句就能从那儿回放，文字跟着高亮滚动。本机声纹模型会自动区分说话人（接了 AI 服务会填上名字），认错了随时改名或合并。Mac 上给说话人写上名字后点“记住这个声音”（先确认对方知道），以后的会议会直接认出这个人；声纹只存在本机，可在“设置 › 通用 › 记住说话人”里管理和删除。目前记录里的你只包含按住说话键说的话，会上直接开口的部分见[路线图](#路线图)。
 
 会后可以补生成纪要，在主窗口点一下总结、结论或待办直接改，语言选错了用录音“重新转写”，导出 Markdown、Word 和 SRT 字幕，或者点“文件 › 导入录音或视频…”转写本地音视频。Mac 上“复制纪要”（⇧⌘C）贴进飞书、Notion、Word 时标题、列表和鱼骨图都在，贴进聊天框是 Markdown。打开“设置 › 通用 › 存到文件夹”后，每场会议还会自动存成 Markdown（开头带给 agent 读的 frontmatter）放进 Obsidian 库等文件夹，改名或重新整理后文件跟着更新。
 
@@ -93,11 +93,11 @@ Mac 上还能在“设置 › 同声传译”打开“不用按键”：听会�
 
 ## 隐私与权限
 
-**Apple 芯片的 Mac**：录音和语音识别都在本机跑，声音不出电脑。发出去的只有转好的文字（用来翻译和写纪要）。例外：配了 Ling key 用同传时你说的那几句，点了“先用 Ling 听”，或在“设置 › AI 服务”里改成了自建服务，声音才会发给对应服务。不填 API key，实时字幕、翻译、会议记录和同传全部免费。实时纪要、一步语音翻译和声音克隆要填你自己的 Ling（蚂蚁集团大模型服务）API key。开会一小时大概 0.15 到 1 元人民币，Ling 每月送 10 元额度，够用 10 到 50 小时。
+**Apple 芯片的 Mac**：默认录音和语音识别都在本机跑，发出去的只有转好的文字（用来翻译和写纪要）。例外：在“设置 › AI 服务”里选了 Scribe、Qwen 识别，或自己服务里的识别模型，声音会发给对应的服务。不填任何 key，实时字幕、翻译、会议记录和同传照样能用；实时纪要需要接 AI 服务。
 
-**iPhone 和 iPad**：和 Apple 芯片的 Mac 一样，录音和语音识别都在本机跑，发出去的只有转好的文字（用来翻译和写纪要）。不填 key 也有字幕、翻译和会议记录；实时纪要要填 Ling key 或其他 AI 服务。
+**iPhone 和 iPad**：和 Apple 芯片的 Mac 一样，录音和语音识别都在本机跑，发出去的只有转好的文字（用来翻译和写纪要）。不填 key 也有字幕、翻译和会议记录；实时纪要需要接 AI 服务。
 
-**Intel 版 Mac、Windows、Linux、Android**：语音识别走云端，必须填 AI 服务 key，声音会分段发给 Ling 的 Ming 或你选的 OpenRouter、ZenMux 等服务。录音和会议记录依然只存本机。
+**Intel 版 Mac、Windows、Linux、Android**：语音识别走云端，必须填 AI 服务 key，声音会分段发给你选的服务。录音和会议记录仍只存在本机。
 
 Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
@@ -108,7 +108,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 | 输入监控 | 检测右 `⌥` 按键（不拦截、不记别的键） | 改用 `⌃`/`⌘` 组合键就不用给 |
 | 管理员密码 | 安装虚拟麦克风 BlackHole 2ch（只问一次） | 对方听不到同传，别的照常 |
 
-- **联网透明**：只有翻译（`translate.googleapis.com`）、你配的 AI 服务（如 `api.ant-ling.com`）、下载苹果公证的 BlackHole 驱动（会核对 SHA-256）和每天去 GitHub 查更新会联网。无统计、无埋点，也没有我们自己的服务器。
+- **联网透明**：只有翻译（`translate.googleapis.com`）、你配的 AI 服务（如 `api.elevenlabs.io`、`dashscope.aliyuncs.com`）、下载苹果公证的 BlackHole 驱动（会核对 SHA-256）和每天去 GitHub 查更新会联网。无统计、无埋点，也没有我们自己的服务器。
 - **数据存本机**：记录和录音存在 `~/Library/Application Support/LiveSubs`。Key 和声音样本只有当前系统账户能读，不进 Time Machine 和日志。
 - **防录屏**：Mac 上共享屏幕、录屏和截图都拍不到纪要窗口。要录演示可以手动打开“共享屏幕时让对方看到”。
 
@@ -116,25 +116,25 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 以下为 Apple 芯片 Mac 的配置。用自建服务（“其他（兼容 OpenAI）”）时，可在“设置 › AI 服务”打开“语音和文字只发给你的服务”，完全不经过 Google。
 
-| 功能 | 填了 Ling key | 不填 key / 退回 |
+| 功能 | 接了 AI 服务 | 不填 key / 退回 |
 |---|---|---|
-| 语音识别、语言识别 | Apple `SpeechAnalyzer` / `SpeechTranscriber`（本机）；macOS 14.4–15 为 `SFSpeechRecognizer`（本机，需开听写） | 同左 |
-| 整句翻译 | Ling `Ling-3.1-flash`（可在“设置 › AI 服务”改为 `Ling-3.0-flash`） | Google 翻译 → Apple `Translation`（本机，仅 macOS 26） |
-| 正在说的半句话翻译 | Google 翻译 | 只显示原文，说完换整句翻译 |
-| 实时纪要、会后完整版 | Ling `Ling-3.1-flash` | 不可用 |
-| 检查 key 是否有效 | Ling `Ling-3.0-tiny`（1 token） | — |
-| 同传：听懂并翻译 | Ming `Ming-3.0-audio-flash`（一步完成） | Apple 本机识别 + 上述翻译链 |
-| 同传：发声与声音克隆 | Ming `Ming-3.0-tts-0.5B` | Mac 自带语音（`AVSpeechSynthesizer`），无克隆 |
+| 语音识别与语种检测 | 默认 Apple 本机识别，也可选 ElevenLabs Scribe v3 Live / Qwen 流式识别（电脑声音和麦克风分开选） | Apple `SpeechAnalyzer` / `SpeechTranscriber`（本机）；macOS 14.4–15 用 `SFSpeechRecognizer`（本机，需开听写） |
+| 整句翻译 | `qwen-mt-flash`（阿里云百炼），超时或断网时改用你的文本模型 | Google 翻译 → Apple `Translation`（本机，仅 macOS 26） |
+| 正在说的半句翻译 | 有局域网服务就用它，否则用 Google 翻译 | 先显示原文，等整句译文替换 |
+| 实时纪要、会后完整版 | 你的文本模型（任何兼容 OpenAI 的服务） | 不可用 |
+| 同传：听懂并翻译 | Apple 本机识别 + 上述翻译链 | 同左 |
+| 同传：发声 | 你服务里的语音模型 | Mac 自带语音（`AVSpeechSynthesizer`） |
 | 说话人识别 | WeSpeaker ResNet34-LM（随 app 附带，本机 Core ML 运行） | 同左 |
 
-## 配置 Ling API key
+## 配置 AI 服务
 
-1. 去 [Ling 开放平台](https://chat.ant-ling.com/platform/api) 注册登录，创建令牌，复制 `sk-` 开头的 key。
-2. 打开 ListenMe“设置 › AI 服务”（或纪要窗口顶部提示框），粘贴保存即可。
+都在“设置 › AI 服务”里：
 
-**注册不了 Ling？** 在“设置 › AI 服务”右上角（或引导页点“用不了 Ling？”）可以换成 OpenRouter、ZenMux、OpenAI，或任何 OpenAI 兼容服务（包括 Ollama、vLLM、SGLang、Qwen3-ASR、Whisper 等本机或局域网服务）。
+1. **云端服务**：填 ElevenLabs 的 key 用 Scribe v3 Live 识别；填阿里云百炼（DashScope）的 key 用 `qwen-mt-flash` 翻译和 Qwen 识别。
+2. **本地和其他服务（兼容 OpenAI）**：填文本（纪要、翻译兜底）、语音（同传）和识别各自的地址、key 和模型。本地或局域网的 Ollama、vLLM、SGLang、Qwen3-ASR、Whisper，或任何兼容 OpenAI 的云端接口都能接。
+3. **每个用途用哪个**：分别选电脑声音和麦克风的识别、翻译、纪要和同传声音。
 
-换服务后，实时纪要和整句翻译照样能用，OpenRouter 和 ZenMux 还能用 Gemini 的自然人声做同传；一步语音翻译和声音克隆则只有 Ling 支持。用自建服务时，纪要和说话人识别可以单独换更强的模型，或者接另一个服务（填自己的地址和 key）；模型从列表里搜，搜不到也能直接手填。Windows、Linux、Android 换其他服务后，“听对方”也交给新服务处理，字幕会比 Ling 晚 1–2 秒。连不上时，设置里会直接提示是 key、模型还是代理问题（代理说明见[设置页](https://cicada.indaloop.app/start/#proxy)）。
+连不上时，设置里会直接提示是 key、模型还是代理的问题。
 
 ## 系统要求与安装
 
@@ -142,7 +142,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 ### Mac
 
-需要 macOS 14.4+（支持 Apple 芯片与 Intel）。Apple 芯片在 macOS 14.4–15 上要先去系统设置 › 键盘里打开“听写”并添加要听的语言；macOS 26 直接用新本机模型，不用开听写；Intel 版走云端 Ming 识别，需要配 Ling key。
+需要 macOS 14.4+（支持 Apple 芯片与 Intel）。Apple 芯片在 macOS 14.4–15 上要先去系统设置 › 键盘里打开“听写”并添加要听的语言；macOS 26 直接用新本机模型，不用开听写；Intel 版不能本机识别，需要配云端识别服务（Scribe 或 Qwen）。
 
 下载 `ListenMe-<版本>-macOS-AppleSilicon.dmg` 或 `ListenMe-<版本>-macOS-Intel.dmg`，拖进应用程序文件夹（可用 `shasum -a 256 ListenMe-*.dmg` 校验）。已通过苹果签名与公证，双击就能打开。跟着首次引导开权限、试听示例会议即可。
 
@@ -164,7 +164,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 ### iPhone 和 iPad
 
-需要 iOS / iPadOS 26+。目前是公开测试版：先在 App Store 装 TestFlight，再在 iPhone 或 iPad 上打开[邀请链接](https://testflight.apple.com/join/6qzpqJQf)。语音在本机识别，“自动识别”会认出说的是哪种语言。不填 key 也有字幕、翻译和会议记录；实时纪要要填 Ling key，或 OpenRouter、ZenMux、自建服务。
+需要 iOS / iPadOS 26+。目前是公开测试版：先在 App Store 装 TestFlight，再在 iPhone 或 iPad 上打开[邀请链接](https://testflight.apple.com/join/6qzpqJQf)。语音在本机识别，“自动识别”会认出说的是哪种语言。不填 key 也有字幕、翻译和会议记录；实时纪要需要接 AI 服务。
 
 用麦克风听现场，“面对面同声传译”把译文从扬声器念出来（也能免按）。想听别的 app，比如 X Space 或视频，在“声音来源”里选“手机里的声音”并开始屏幕广播；开了回声消除的通话 app 录到的是静音，你自己在 Space 里说的话也听不到。不能往别的 app 里说话。录音和视频可以从“文件”、相册或分享菜单导入。会议记录和 Mac 同一格式，能导出 Markdown、Word、SRT，也能生成分享链接，还能记住人的声音。听的时候会显示在实时活动和灵动岛里，也能用操作按钮、控制中心和 Siri 开始。
 
