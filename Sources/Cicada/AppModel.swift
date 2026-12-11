@@ -34,7 +34,6 @@ final class AppModel: ObservableObject {
     }
     @Published var speakTestShown = false
     @Published var noteEdit: NoteEdit?
-    @Published var speakAsking = false
     @Published var micUsers: [MicUser] = []
     lazy var systemMic = SystemMic(settings: settings)
     @Published private(set) var systemMicState: SystemMic.State = .off
@@ -2245,8 +2244,6 @@ final class AppModel: ObservableObject {
         case "notesRegenerate":
             let p = arg.split(separator: "=").map(String.init)
             if p.count == 2 { regenerateNotes(p[0], choice: p[1]) }
-        case "speakAsk":
-            speakAsking = arg != "off"
         case "speakConfirmed": settings.speakConfirmed = arg != "off"
         case "speakOn": enableSpeaking(true)
         case "speakOff": enableSpeaking(false)

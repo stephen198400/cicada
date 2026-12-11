@@ -126,28 +126,6 @@ struct MenuPanelView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
-    private var sourceSections: [(header: String?, options: [ChoiceOption])] {
-        let auto = model.candidates.map(\.name).joined(separator: "、")
-        let ready = sourceLanguages.filter { model.installed.isEmpty || model.installed.contains($0.locale) }
-        let missing = sourceLanguages.filter { !ready.contains($0) }
-        return [
-            (nil, [("auto", auto.isEmpty ? L("自动识别") : L("自动识别（\(auto)）"))]),
-            (nil, ready.map { ($0.locale, $0.name) }),
-            (Recognition.legacy ? L("要先加进系统的听写语言") : L("选中后自动下载语音模型"), missing.map { ($0.locale, $0.name) }),
-        ]
-    }
-
-    private var targetOptions: [(id: String, title: String)] {
-        [("system", L("跟随系统（\(settings.systemTargetDescription())）"))] + targetLanguages.map { ($0.code, $0.name) }
-    }
-
-    private var heardValue: (String, String?) {
-        switch settings.sourceMode {
-        case .fixed(let l): return (l.name, nil)
-        case .auto: return (model.listen.activeLang?.name ?? L("自动"), L("自动识别"))
-        }
-    }
-
     @State private var contentHeight: CGFloat = 0
 
     private var maxHeight: CGFloat { (NSScreen.main?.visibleFrame.height ?? 900) - 24 }
@@ -189,10 +167,18 @@ struct MenuPanelView: View {
                     }
                     PanelImportLine(importer: model.importer, store: model.store)
                 }
-                Spacer()
-                Toggle("字幕", isOn: Binding(get: { model.running }, set: { model.setRunning($0) }))
-                    .toggleStyle(.switch).labelsHidden().tint(Palette.ink)
+                Spacer(minLength: 0)
             }
+
+            Button { model.setRunning(!model.running) } label: {
+                Text(model.running ? L("结束会议") : L("开始新会议"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(model.running ? Palette.ink : Color.white)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(model.running ? Palette.ground : Palette.ink))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
             if let p = model.ending { MeetingEndingStrip(model: model, pending: p, compact: true) }
             if model.running { LanguageNotice(model: model) }
@@ -201,23 +187,6 @@ struct MenuPanelView: View {
             AIServiceStrip(model: model, ling: model.ling)
             UpdateBanner(updates: model.updates, model: model)
 
-            VStack(spacing: 6) {
-                ChoiceRow(label: L("听到"), value: heardValue.0, badge: heardValue.1, compact: true, sections: sourceSections) {
-                    model.sourceSelection = $0
-                }
-                ChoiceRow(label: L("翻译成"),
-                          value: targetName(model.listen.resolvedTarget),
-                          badge: settings.target == "system" ? (uiIsChinese ? L("跟随系统") : L("系统")) : nil,
-                          compact: true, options: targetOptions) {
-                    model.targetSelection = $0
-                }
-            }
-
-            micRow
-
-            Divider()
-
-            speakSection
             if let strip = systemMicStrip {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -231,32 +200,6 @@ struct MenuPanelView: View {
                 .background(RoundedRectangle(cornerRadius: 9).fill(Palette.accentPale))
             }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("显示方式").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Spacer()
-                    HStack(spacing: 5) {
-                        KeyCap(settings.toggleKey.display)
-                        Text("轮换").foregroundStyle(Palette.tertiary)
-                    }
-                    .font(.system(size: 11))
-                    .help(L("切换显示方式"))
-                }
-                HStack(spacing: 8) {
-                    ForEach(DisplayTile.modes, id: \.self) { mode in
-                        DisplayTile(mode: mode, selected: settings.displayMode == mode, caption: tileCaption(mode)) {
-                            pickDisplay(mode)
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if settings.displayMode != "notes" || !model.ling.hasKey { displayCard }
-            }
-
-            Divider()
-
             footer
         }
         .padding(16)
@@ -268,23 +211,9 @@ struct MenuPanelView: View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
                 PanelAction(L("会议记录"), symbol: "doc.text") { model.openMainWindow?() }
-                PanelAction(L("导入文件…"), symbol: "square.and.arrow.down") { model.chooseImportFiles() }
                 PanelAction(L("退出"), symbol: "power", quiet: true) { NSApp.terminate(nil) }
             }
         }
-    }
-
-    private func pickDisplay(_ mode: String) {
-        if mode == "notes", settings.displayMode == "notes" {
-            model.notesShown ? model.hideNotesWindow() : model.openNotesWindow()
-        } else {
-            model.setDisplayMode(mode)
-        }
-    }
-
-    private func tileCaption(_ mode: String) -> String? {
-        guard mode == "notes", settings.displayMode == "notes" else { return nil }
-        return model.notesShown ? L("再点收起") : L("再点打开")
     }
 }
 
@@ -338,44 +267,6 @@ struct PanelImportLine: View {
 }
 
 extension MenuPanelView {
-    @ViewBuilder var displayCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            switch settings.displayMode {
-            case "bar":
-                cardRow(L("什么时候出现")) {
-                    overlayAutoSegments(model: model, fill: uiIsChinese, track: Palette.line).frame(width: uiIsChinese ? segmentWidth : nil)
-                }
-                if settings.overlayAuto {
-                    cardRow(L("安静多久后收起")) {
-                        hideAfterSegments(settings: settings, fill: uiIsChinese, track: Palette.line).frame(width: uiIsChinese ? segmentWidth : nil)
-                    }
-                }
-            case "none":
-                Text("屏幕上不出字幕，文字记录照常保存")
-                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            default:
-                Text(Recognition.cloudOnly ? L("填入 API key 后才能识别语音、出字幕和纪要") : L("填入 API key 后可生成纪要；文字记录照常保存"))
-                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Palette.ground))
-    }
-
-    private var segmentWidth: CGFloat { 160 }
-
-    private func cardRow<C: View>(_ title: String, @ViewBuilder control: () -> C) -> some View {
-        let label = Text(title).font(.system(size: 12)).foregroundStyle(Palette.ink)
-        let c = control()
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) { label; Spacer(minLength: 8); c }
-            VStack(alignment: .leading, spacing: 6) { label; c }
-        }
-    }
-
     var systemMicStrip: (title: String, detail: String, button: String, action: () -> Void)? {
         let virtual = model.virtualMic?.name ?? "BlackHole 2ch"
         switch model.systemMicState {
@@ -385,23 +276,6 @@ extension MenuPanelView {
             return (L("系统麦克风被换成了 \(to)"), L("跟随系统的网页听不到译文"), L("换回"), model.switchSystemMic)
         default:
             return nil
-        }
-    }
-}
-
-// MARK: - 麦克风 in the panel
-
-extension MenuPanelView {
-    var micRow: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("麦克风").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text(model.micOn ? L("桌边的人说话也会记下") : L("关着 · 只听电脑声音"))
-                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            MicButton(model: model, settings: settings, inHeader: false)
         }
     }
 }
@@ -472,244 +346,6 @@ struct MicButton: View {
     private func border(_ on: Bool) -> Color {
         if inHeader { return on ? Palette.accentPale : Palette.line }
         return on ? Palette.line : Palette.ink
-    }
-}
-
-// MARK: - 同声传译 in the panel
-
-extension MenuPanelView {
-    private var speakFrom: String { settings.speakFromLang.name }
-    private var speakTarget: String { targetName(model.speak.targetCode) }
-    private var talkKeyName: String { settings.talkKey.display }
-
-    private var speakMicLine: String {
-        if settings.listensToRoom { return L("译文从扬声器念出来") }
-        guard let mic = model.virtualMic?.name else { return L("先装好虚拟麦克风，对方才听得到") }
-        return settings.autoSystemMic ? L("系统麦克风换成 \(mic)") : L("译文送进 \(mic)")
-    }
-
-    private var speakHelp: String {
-        L("打开：\(speakMicLine)，按住 \(talkKeyName) 说话\n关掉：全部还原")
-    }
-
-    var speakSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("同声传译").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                    if !settings.speakEnabled && !model.speakAsking {
-                        Text("说\(speakFrom) → \(speakTarget)").font(.system(size: 12))
-                            .foregroundStyle(Palette.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 8)
-                if settings.speakEnabled {
-                    Button("设置") { model.openSettings(.speak) }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Palette.tertiary)
-                }
-                Toggle("同声传译", isOn: Binding(get: { settings.speakEnabled || model.speakAsking }, set: setSpeaking))
-                    .toggleStyle(.switch).labelsHidden()
-                    .tint(model.speakAsking ? Palette.tertiary : Palette.ink)
-                    .help(speakHelp)
-            }
-            if model.speakAsking {
-                speakQuestion
-            } else if settings.speakEnabled {
-                talkCard
-                if model.lastSpeakLatency == nil, model.virtualMic != nil, !settings.listensToRoom, model.speakPhase == .idle {
-                    Button("先试一句 →") { model.openSettings(.speak); model.speakTestShown = true }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                }
-            }
-        }
-    }
-
-    private func setSpeaking(_ on: Bool) {
-        if on && !settings.speakConfirmed { model.speakAsking = true; return }
-        model.speakAsking = false
-        if on != settings.speakEnabled { model.enableSpeaking(on) }
-    }
-
-    private var speakQuestion: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("打开后：").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-            questionLine(1) { Text(speakMicLine) }
-            questionLine(2) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) { Text("按住"); KeyCap(talkKeyName); Text("说话，松开后播出译文") }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) { Text("按住"); KeyCap(talkKeyName) }
-                        Text("说话，松开后播出译文")
-                    }
-                }
-            }
-            questionLine(3) { Text("关掉后全部还原") }
-            HStack(spacing: 8) {
-                Spacer()
-                SoftButton(L("取消"), onGrey: true) { model.speakAsking = false }
-                SoftButton(L("好，打开"), dark: true) { model.speakAsking = false; model.enableSpeaking(true) }
-            }
-            .padding(.top, 2)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Palette.ground))
-    }
-
-    private func questionLine<C: View>(_ n: Int, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(n)").foregroundStyle(Palette.tertiary).frame(width: 12, alignment: .leading)
-            content().foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.system(size: 12))
-    }
-
-    private var talkProblem: (text: String, button: String, action: () -> Void)? {
-        if model.talkNeedsPermission {
-            return (L("按键还需要“输入监控”权限"), L("去允许"), model.allowTalkKey)
-        }
-        if settings.listensToRoom { return nil }
-        if model.virtualMic == nil {
-            return (L("虚拟麦克风还没装好"), L("设置"), { model.openSettings(.speak) })
-        }
-        if let user = model.micUsers.first(where: { $0.state.isOther }) {
-            let text: String
-            if case .otherMic(let mic) = user.state, !mic.isEmpty { text = L("\(user.name)还在用 \(mic)") }
-            else { text = L("\(user.name)没选虚拟麦克风") }
-            return (text, L("怎么改"), { model.showMicGuide(user) })
-        }
-        return nil
-    }
-
-    private var talkCard: some View {
-        let phase = model.speakPhase
-        let live = phase != .idle
-        let problem = live ? nil : talkProblem
-        let title: String = switch phase {
-        case .idle: L("按住说\(speakFrom)")
-        case .listening: L("正在听…")
-        case .translating: L("正在翻译…")
-        case .speaking: L("正在播出…")
-        }
-        let hearer = model.micUsers.first { $0.state == .virtualMic }?.name
-        let detail = phase == .listening ? L("松开后播出\(speakTarget)")
-            : live ? L("说\(speakFrom) → \(speakTarget)")
-            : settings.listensToRoom ? L("扬声器念出\(speakTarget)")
-            : hearer.map { L("对方听到 \(speakTarget) · \($0)") } ?? L("对方听到 \(speakTarget)")
-        return HStack(spacing: 12) {
-            TalkKeyCap(text: talkKeyName, pressed: phase == .listening, live: live)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(live ? Palette.accentInk : Palette.ink).lineLimit(1)
-                if let problem {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(problem.text).foregroundStyle(Palette.accentInk)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(problem.button, action: problem.action)
-                            .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Palette.accentInk).fixedSize()
-                    }
-                    .font(.system(size: 11))
-                } else {
-                    Text(detail).font(.system(size: 11)).foregroundStyle(Palette.secondary).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 4)
-            if !live {
-                Circle().fill(problem == nil ? Palette.ok : Palette.accent).frame(width: 7, height: 7)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 11).fill(live ? Palette.accentWash : Color.white))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(live ? Palette.accent : Palette.line, lineWidth: 1))
-        .animation(.easeOut(duration: 0.15), value: live)
-    }
-}
-
-struct TalkKeyCap: View {
-    let text: String
-    let pressed: Bool
-    let live: Bool
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(live ? Palette.accentInk : Palette.ink)
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 8)
-            .frame(minWidth: 44, minHeight: 32)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(live ? Palette.accent : Color(white: 0.82), lineWidth: 1))
-            .background(RoundedRectangle(cornerRadius: 7).fill(live ? Palette.accent : Color(white: 0.82)).offset(y: pressed ? 0 : 2))
-            .offset(y: pressed ? 2 : 0)
-            .padding(.bottom, 2)
-    }
-}
-
-struct DisplayTile: View {
-    static let modes = ["notes", "bar", "none"]
-    let mode: String
-    let selected: Bool
-    var caption: String? = nil
-    let action: () -> Void
-
-    private var title: String {
-        switch mode {
-        case "bar": return L("字幕条")
-        case "none": return L("不显示")
-        default: return L("实时纪要")
-        }
-    }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                glyph.frame(height: 26).opacity(selected ? 1 : 0.7)
-                Text(title)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Palette.ink : Palette.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let caption {
-                    Text(caption).font(.system(size: 10)).foregroundStyle(Palette.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8).padding(.top, -4)
-                }
-            }
-            .padding(.top, 10).padding(.bottom, 8).padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 11).fill(selected ? Color.white : Palette.ground))
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(selected ? Palette.ink : .clear, lineWidth: 2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private let frameLine = Color(red: 0.79, green: 0.80, blue: 0.83)
-
-    @ViewBuilder private var glyph: some View {
-        switch mode {
-        case "bar":
-            RoundedRectangle(cornerRadius: 4).fill(Color.white)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(frameLine, lineWidth: 1))
-                .overlay(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 2).fill(Palette.ink).frame(width: 26, height: 6).padding(.bottom, 3)
-                }
-                .frame(width: 38, height: 26)
-        case "none":
-            RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.tertiary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                .frame(width: 38, height: 26)
-        default:
-            VStack(alignment: .leading, spacing: 3) {
-                Capsule().fill(Palette.ink).frame(width: 18, height: 3)
-                Capsule().fill(frameLine).frame(width: 24, height: 3)
-                Capsule().fill(frameLine).frame(width: 20, height: 3)
-            }
-            .padding(5)
-            .frame(width: 34, height: 26, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(frameLine, lineWidth: 1))
-        }
     }
 }
 
