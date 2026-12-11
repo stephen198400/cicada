@@ -937,6 +937,9 @@
 "转完后生成纪要" = "Write notes when done";
 "导入转写和生成纪要都需要 API key" = "Transcribing imports and writing notes both need an API key";
 "需要 API key；没有也能转出文字记录" = "Needs an API key; without one you still get a transcript";
+"开始和结束会议" = "Starting and ending meetings";
+"会议应用开始通话时开始听" = "Start when a meeting app starts a call";
+"手动结束后，这一通不再自动开始" = "After you end it yourself, it won't restart during that call";
 "会议应用挂断后结束" = "End when the meeting app hangs up";
 "Zoom、腾讯会议、飞书、Teams 等" = "Zoom, Tencent Meeting, Lark, Teams and others";
 "没人说话时" = "When no one speaks";

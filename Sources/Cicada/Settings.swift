@@ -168,6 +168,9 @@ final class AppSettings: ObservableObject {
         didSet { if showInDock != oldValue { defaults.set(showInDock, forKey: "showInDock") } }
     }
 
+    @Published var startWithApp: Bool {
+        didSet { if startWithApp != oldValue { defaults.set(startWithApp, forKey: "startWithApp") } }
+    }
     @Published var endWithApp: Bool {
         didSet { if endWithApp != oldValue { defaults.set(endWithApp, forKey: "endWithApp") } }
     }
@@ -274,6 +277,7 @@ final class AppSettings: ObservableObject {
         aiCustomNotesBase = defaults.string(forKey: "aiCustomNotesBase") ?? ""
         displayMode = defaults.string(forKey: "displayMode") ?? "notes"
         speakVoices = defaults.dictionary(forKey: "speakVoices") as? [String: String] ?? [:]
+        startWithApp = defaults.object(forKey: "startWithApp") as? Bool ?? true
         endWithApp = defaults.object(forKey: "endWithApp") as? Bool ?? true
         showInDock = defaults.object(forKey: "showInDock") as? Bool ?? true
         silenceEnd = defaults.string(forKey: "silenceEnd") ?? "prompt"

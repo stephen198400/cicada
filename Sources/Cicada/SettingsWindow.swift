@@ -737,8 +737,12 @@ struct SettingsView: View {
                         .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
                 }
             }
-            Text("结束会议").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
+            Text("开始和结束会议").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
             SettingsCard {
+                SettingsRow(title: L("会议应用开始通话时开始听"), detail: L("手动结束后，这一通不再自动开始")) {
+                    Toggle("会议应用开始通话时开始听", isOn: $settings.startWithApp)
+                        .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
+                }
                 SettingsRow(title: L("会议应用挂断后结束"), detail: L("Zoom、腾讯会议、飞书、Teams 等")) {
                     Toggle("会议应用挂断后结束", isOn: $settings.endWithApp)
                         .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)

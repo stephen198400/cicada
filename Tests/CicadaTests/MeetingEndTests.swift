@@ -116,4 +116,30 @@ import Testing
             running: ["us.zoom.xos": "Zoom", "com.tencent.meeting": "腾讯会议", "com.google.Chrome": "Google Chrome"])
         #expect(calls == ["us.zoom.xos": "Zoom"])
     }
+
+    @Test func aCallStartsAMeeting() {
+        var w = MeetingStartWatch()
+        let idle = w.tick(calls: [:])
+        let call = w.tick(calls: zoom)
+        #expect(!idle)
+        #expect(call)
+    }
+
+    @Test func endingByHandSkipsTheRestOfThatCall() {
+        var w = MeetingStartWatch()
+        w.stopped(during: zoom)
+        let same = w.tick(calls: zoom)
+        let hungUp = w.tick(calls: [:])
+        let next = w.tick(calls: zoom)
+        #expect(!same)
+        #expect(!hungUp)
+        #expect(next)
+    }
+
+    @Test func anotherAppsCallStillStarts() {
+        var w = MeetingStartWatch()
+        w.stopped(during: zoom)
+        let other = w.tick(calls: zoom.merging(["com.tencent.meeting": "腾讯会议"]) { a, _ in a })
+        #expect(other)
+    }
 }

@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
     private var endWatch: MeetingEndWatch?
     private var endTimer: Timer?
     private var fakeCalls: [String: String]?
+    private var startWatch = MeetingStartWatch()
     private var endTimesOverride: (silence: Double, countdown: Double, grace: Double)?
     @Published var status = L("准备就绪")
     @Published private(set) var summary = ""
@@ -687,7 +688,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Start / stop
 
-    func start(byUser: Bool = false) {
+    func start(byUser: Bool = false, show: Bool = false) {
         guard !listen.isRunning else { return }
         micAutoOpened = false
         if byUser, settings.autoMicOnStart, settings.listenSource == "system" {
@@ -734,7 +735,7 @@ final class AppModel: ObservableObject {
         if settings.hearsRoom { store.markLiveInRoom() }
         notes.begin(session.id)
         if listen.isRunning {
-            showDisplay(force: byUser)
+            showDisplay(force: byUser || show)
         } else {
             store.end()
         }
@@ -743,6 +744,7 @@ final class AppModel: ObservableObject {
 
     func stop(endedAt: Date? = nil) {
         autoEnded = false
+        startWatch.stopped(during: fakeCalls ?? MicUsers.currentCalls())
         endWatch = nil
         setEnding(nil)
         diagnostics.end()
@@ -1225,8 +1227,9 @@ final class AppModel: ObservableObject {
         if listen.isRunning, var w = endWatch {
             w.config = endConfig
             let said = store.liveID.flatMap { store.session($0) }.map { !$0.lines.isEmpty } ?? false
-            let calls = w.config.followApps ? (fakeCalls ?? MicUsers.currentCalls()) : [:]
-            if settings.autoMicOnStart, !micAutoOpened, settings.listenSource == "system", !calls.isEmpty {
+            let inCall = fakeCalls ?? MicUsers.currentCalls()
+            let calls = w.config.followApps ? inCall : [:]
+            if settings.autoMicOnStart, !micAutoOpened, settings.listenSource == "system", !inCall.isEmpty {
                 micAutoOpened = true
                 debugLog("mic auto-on: a meeting app started a call")
                 setMic(true)
@@ -1235,10 +1238,11 @@ final class AppModel: ObservableObject {
             endWatch = w
             setEnding(w.pending)
             if let reason { autoEnd(reason, watch: w) }
-        } else if !listen.isRunning, autoEnded, settings.endWithApp, !(fakeCalls ?? MicUsers.currentCalls()).isEmpty {
-            debugLog("meeting end: a meeting app started a call, starting a new meeting")
+        } else if !listen.isRunning, startWatch.tick(calls: fakeCalls ?? MicUsers.currentCalls()),
+                  settings.startWithApp || (autoEnded && settings.endWithApp), UserDefaults.standard.bool(forKey: "onboarded") {
+            debugLog("meeting start: a meeting app started a call, starting a new meeting")
             if settings.listensToRoom { settings.listenSource = "system"; applySystemMic() }
-            start()
+            start(show: true)
         }
     }
 
@@ -2044,7 +2048,7 @@ final class AppModel: ObservableObject {
             endTimesOverride = v.count == 3 ? (v[0], v[1], v[2]) : nil
         case "endKeep": keepRecording()
         case "endState":
-            debugLog("meeting end: running=\(listen.isRunning) autoEnded=\(autoEnded) pending=\(ending.map { "\($0.reason) in \(Int($0.deadline.timeIntervalSinceNow)) s" } ?? "none") inCall=\(endWatch?.inCall.values.sorted() ?? []) silent=\(endWatch.map { Int(Date().timeIntervalSince($0.lastSpeech)) } ?? -1) s config=\(endConfig)")
+            debugLog("meeting end: running=\(listen.isRunning) autoEnded=\(autoEnded) skipped=\(startWatch.skipped.sorted()) pending=\(ending.map { "\($0.reason) in \(Int($0.deadline.timeIntervalSinceNow)) s" } ?? "none") inCall=\(endWatch?.inCall.values.sorted() ?? []) silent=\(endWatch.map { Int(Date().timeIntervalSince($0.lastSpeech)) } ?? -1) s config=\(endConfig)")
         case "updateFeed":
             if let url = URL(string: arg) { updates.checker.feed = url }
             updates.checkNow()

@@ -1,5 +1,18 @@
 import Foundation
 
+struct MeetingStartWatch: Equatable {
+    private(set) var skipped: Set<String> = []
+
+    mutating func stopped(during calls: [String: String]) {
+        skipped = Set(calls.keys)
+    }
+
+    mutating func tick(calls: [String: String]) -> Bool {
+        skipped.formIntersection(calls.keys)
+        return calls.keys.contains { !skipped.contains($0) }
+    }
+}
+
 struct MeetingEndWatch: Equatable {
     enum Silence: String { case prompt, end, off }
 
