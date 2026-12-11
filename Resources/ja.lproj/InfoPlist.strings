@@ -1,9 +1,9 @@
-CFBundleName = "Ear";
-CFBundleDisplayName = "Ear";
-NSAudioCaptureUsageDescription = "ライブ字幕を作るため、Ear は Mac で再生中の音声を読み取ります。";
-NSMicrophoneUsageDescription = "話すキーを押している間、Ear はマイクを使ってあなたの言葉を相手の言語に翻訳します。会議室を聞くときは、マイクでその場の人の声を聞きます。";
-NSSpeechRecognitionUsageDescription = "Ear は音声をテキストにするために音声認識を使います。";
-NSLocalNetworkUsageDescription = "AI サービスに設定したローカルネットワーク上のサーバーに接続するためだけに使います。Ear がほかのデバイスを探したり接続したりすることはありません。";
+CFBundleName = "ListenMe";
+CFBundleDisplayName = "ListenMe";
+NSAudioCaptureUsageDescription = "ライブ字幕を作るため、ListenMe は Mac で再生中の音声を読み取ります。";
+NSMicrophoneUsageDescription = "話すキーを押している間、ListenMe はマイクを使ってあなたの言葉を相手の言語に翻訳します。会議室を聞くときは、マイクでその場の人の声を聞きます。";
+NSSpeechRecognitionUsageDescription = "ListenMe は音声をテキストにするために音声認識を使います。";
+NSLocalNetworkUsageDescription = "AI サービスに設定したローカルネットワーク上のサーバーに接続するためだけに使います。ListenMe がほかのデバイスを探したり接続したりすることはありません。";
 NSDocumentsFolderUsageDescription = "会議のあと、議事録と文字起こしを選んだフォルダに保存するため。";
 NSDesktopFolderUsageDescription = "会議のあと、議事録と文字起こしを選んだフォルダに保存するため。";
 NSDownloadsFolderUsageDescription = "会議のあと、議事録と文字起こしを選んだフォルダに保存するため。";

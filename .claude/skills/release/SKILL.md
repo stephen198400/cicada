@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a Cicada release end to end and on your own — gather other sessions' work onto main, size the testing to what changed (a patch takes under an hour, a new feature about two, a permission or record-format change the full matrix), fix every bug found, update README and site, cut a draft, check it, then publish when confidence is high (or stop at the draft for the user) and check in-app updates. Use for "发版", "发 draft", "发个补丁", "全端测试后发布", "转正式版".
+description: Cut a ListenMe release end to end and on your own — gather other sessions' work onto main, size the testing to what changed (a patch takes under an hour, a new feature about two, a permission or record-format change the full matrix), fix every bug found, update README and site, cut a draft, check it, then publish when confidence is high (or stop at the draft for the user) and check in-app updates. Use for "发版", "发 draft", "发个补丁", "全端测试后发布", "转正式版".
 ---
 
 # Release

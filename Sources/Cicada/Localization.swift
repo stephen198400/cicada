@@ -20,4 +20,4 @@ func dateText(_ date: Date, _ template: String) -> String {
     }
 }
 
-let appDisplayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? L("Ear")
+let appDisplayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? L("ListenMe")

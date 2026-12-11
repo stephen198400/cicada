@@ -1,6 +1,6 @@
 # 存到文件夹 (folder export)
 
-After a meeting is settled, Cicada writes it as one Markdown file into a folder the user picked, so a
+After a meeting is settled, ListenMe writes it as one Markdown file into a folder the user picked, so a
 notes vault (Obsidian, Logseq), a synced folder or an agent watching the folder picks it up. The Mac
 app is the reference (`Sources/Cicada/FolderExport.swift`); every port writes the same file name and
 the same frontmatter. The fixtures in `Tests/fixtures/folder-export` are the contract: each
@@ -50,8 +50,8 @@ tags: ["cicada"]
 
 An empty safe name leaves just the date: `2026-11-06 1400.md`.
 
-Taken names (another record's file in the index, or a file on disk Cicada didn't write) get ` 2`,
-` 3`… before `.md`. Cicada never overwrites a file it didn't write.
+Taken names (another record's file in the index, or a file on disk ListenMe didn't write) get ` 2`,
+` 3`… before `.md`. ListenMe never overwrites a file it didn't write.
 
 ## When it writes
 
@@ -60,7 +60,7 @@ Taken names (another record's file in the index, or a file on disk Cicada didn't
   transcript alone is written (`notes: "none"`), and rewritten if notes come later.
 - A written record is rewritten after any later change (rename, names for voices, 重新整理…);
   unchanged content isn't written again. A new name moves the file.
-- Deleting a record in Cicada leaves its file alone.
+- Deleting a record in ListenMe leaves its file alone.
 - Pending records are kept in the index and tried again at launch, when the app comes forward and on
   the next change. Writes are in order, one at a time, off the UI thread, and atomic (temporary file
   then rename) where the platform allows.
@@ -77,6 +77,6 @@ records still to write. A new folder starts a new index; files in the old one st
 - No permission (macOS privacy, Windows controlled folder access, a lost Android grant): one row in
   settings and one line in the record, plus one system notification after a meeting (never during
   one, never for 也存一份), once until it works again.
-- The folder can't be found (drive unplugged): Cicada recreates only the last folder, and only when
+- The folder can't be found (drive unplugged): ListenMe recreates only the last folder, and only when
   its parent exists; otherwise one grey line in settings and the record, no notification. It saves
   when the folder is back.

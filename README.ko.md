@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Cicada 아이콘">
+  <img src="docs/icon.png" width="128" height="128" alt="ListenMe 아이콘">
 </p>
 
-<h1 align="center">Cicada · 知了</h1>
+<h1 align="center">ListenMe</h1>
 
 <p align="center">
   어떤 회의도, 어떤 방송도 언어 장벽 없이.<br>
@@ -10,11 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://cicada.indaloop.app/ko/"><img src="https://img.shields.io/badge/%EC%9B%B9%EC%82%AC%EC%9D%B4%ED%8A%B8-cicada.indaloop.app-E8552B?style=for-the-badge" alt="웹사이트: cicada.indaloop.app" height="36"></a>
-  &nbsp;
-  <a href="https://cicada.indaloop.app/ko/download/"><img src="https://img.shields.io/badge/%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C-Mac%20·%20Windows%20·%20Linux%20·%20Android%20·%20iPhone%20·%20iPad-15171C?style=for-the-badge" alt="Mac, Windows, Linux, Android, iPhone, iPad 다운로드" height="36"></a>
-  &nbsp;
-  <a href="https://x.com/wquguru"><img src="https://img.shields.io/badge/%ED%8C%94%EB%A1%9C%EC%9A%B0-@wquguru-000000?style=for-the-badge&logo=x&logoColor=white" alt="X에서 @wquguru 팔로우" height="36"></a>
+  ListenMe는 <a href="https://github.com/wquguru/cicada">Cicada(知了)</a>에서 갈라져 나와 독자적으로 유지하는 포크이며, 업스트림 업데이트를 더 이상 따르지 않습니다.
 </p>
 
 <p align="center">
@@ -31,14 +27,14 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
 > [!WARNING]
-> **공지**: Cicada는 어떤 암호화폐, 토큰, NFT와도 관련이 없습니다. 코인을 발행한 적이 없고 앞으로도 발행하지 않습니다.
+> **공지**: ListenMe는 어떤 암호화폐, 토큰, NFT와도 관련이 없습니다. 코인을 발행한 적이 없고 앞으로도 발행하지 않습니다.
 
-회의를 하거나 라이브 방송을 볼 때, Cicada는 실시간으로 이중 언어 자막을 보여주고 들으면서 체계적인 회의록을 작성합니다. 발언 차례가 되면 말하기 키(Mac은 오른쪽 `⌥`, Windows는 오른쪽 `Ctrl`, 변경 가능)를 누른 채 말하면 상대방이 회의에서 바로 번역된 음성을 듣습니다. Cicada는 시스템 소리를 직접 읽기 때문에 회의에 봇을 넣지 않아 상대방은 전혀 눈치채지 못합니다. Apple silicon Mac에서는 인식이 모두 기기 안에서 이루어져 소리가 컴퓨터 밖으로 나가지 않습니다.
+회의를 하거나 라이브 방송을 볼 때, ListenMe는 실시간으로 이중 언어 자막을 보여주고 들으면서 체계적인 회의록을 작성합니다. 발언 차례가 되면 말하기 키(Mac은 오른쪽 `⌥`, Windows는 오른쪽 `Ctrl`, 변경 가능)를 누른 채 말하면 상대방이 회의에서 바로 번역된 음성을 듣습니다. ListenMe는 시스템 소리를 직접 읽기 때문에 회의에 봇을 넣지 않아 상대방은 전혀 눈치채지 못합니다. Apple silicon Mac에서는 인식이 모두 기기 안에서 이루어져 소리가 컴퓨터 밖으로 나가지 않습니다.
 
 **사용 가능한 곳**: 컴퓨터에서 소리가 나는 모든 곳에서 쓸 수 있습니다. Tencent Meeting, Feishu, DingTalk, WeCom, Zoom, Teams, Google Meet, Webex, Discord, Telegram 음성 채팅은 물론 X Spaces, YouTube, Twitch, Bilibili 라이브, 팟캐스트 및 웹페이지도 지원합니다. 스마트폰에서는 시스템에서 통화 및 회의 앱 소리 녹음을 허용하지 않으므로, 스피커폰을 켜고 '대면' 모드를 사용하면 됩니다.
 
 <p align="center">
-  <img src="docs/demo.gif" width="800" alt="YouTube에서 재생 중인 Bloomberg 영어 라이브 방송과 오른쪽의 Cicada가 실시간으로 정리한 중국어 회의록, 안건, 피시본 다이어그램, 하단의 이중 언어 자막">
+  <img src="docs/demo.gif" width="800" alt="YouTube에서 재생 중인 Bloomberg 영어 라이브 방송과 오른쪽의 ListenMe가 실시간으로 정리한 중국어 회의록, 안건, 피시본 다이어그램, 하단의 이중 언어 자막">
 </p>
 
 ## 지원 플랫폼
@@ -51,7 +47,7 @@
 | Android | Android 10+ | AI 서비스 키 필요. 동영상·라이브 자막, 대면 통역. [android/](android/README.md) 참고 |
 | iPhone / iPad | iOS / iPadOS 26+ | TestFlight 공개 베타. 기기 내 음성 인식(키 없이도 사용 가능). 마이크로 회의실을 듣고, 화면 방송으로 다른 앱 소리도 들음. 대면 통역. [아래](#iphone-및-ipad) 참고 |
 
-설치 파일은 [웹사이트 다운로드 페이지](https://cicada.indaloop.app/ko/download/)와 [Releases](https://github.com/wquguru/cicada/releases)에서 받을 수 있습니다. iPhone·iPad 버전은 [TestFlight](https://testflight.apple.com/join/6qzpqJQf)에서 설치합니다. 모든 플랫폼이 버전 번호와 회의 기록 형식을 공유하며, 아래 기능은 Mac 버전을 기준으로 설명합니다.
+Mac 버전은 [Releases](https://github.com/stephen198400/cicada/releases)에서 배포합니다. Windows, Linux, Android, iPhone, iPad 버전은 업스트림 Cicada에서 온 것으로, 코드는 이 저장소에 있지만 ListenMe에서는 아직 배포하지 않아 아래 파일 이름은 여전히 Cicada입니다. 아래 기능은 Mac 버전을 기준으로 설명합니다.
 
 ## 주요 기능
 
@@ -134,7 +130,7 @@ Mac 버전은 필요한 기능을 쓸 때만 권한을 요청하며, 거부해�
 ## Ling API 키 설정
 
 1. [Ling 오픈 플랫폼](https://chat.ant-ling.com/platform/api)에 가입·로그인하여 토큰을 만들고 `sk-`로 시작하는 키를 복사합니다.
-2. Cicada의 "설정 › AI 서비스"(또는 회의록 창 상단 입력란)를 열고 붙여넣어 저장하면 됩니다.
+2. ListenMe의 "설정 › AI 서비스"(또는 회의록 창 상단 입력란)를 열고 붙여넣어 저장하면 됩니다.
 
 **Ling에 가입할 수 없나요?** "설정 › AI 서비스" 오른쪽 위(또는 초기 안내에서 "Ling을 사용할 수 없나요?" 클릭)에서 OpenRouter, ZenMux, OpenAI 또는 모든 OpenAI 호환 서비스(Ollama, vLLM, SGLang, Qwen3-ASR, Whisper 등 로컬·LAN 서비스 포함)로 바꿀 수 있습니다.
 
@@ -142,13 +138,13 @@ Mac 버전은 필요한 기능을 쓸 때만 권한을 요청하며, 거부해�
 
 ## 시스템 요구 사항 및 설치
 
-설치 파일은 모두 [Releases 페이지](https://github.com/wquguru/cicada/releases/latest)나 [웹사이트](https://cicada.indaloop.app/ko/)에 있으며, Releases의 `checksums.txt`로 SHA-256을 대조할 수 있습니다. 문의 사항은 X에서 개발자 [@wquguru](https://x.com/wquguru)에게 연락해 주세요.
+설치 파일은 [Releases 페이지](https://github.com/stephen198400/cicada/releases/latest)에 있으며, Releases의 `checksums.txt`로 SHA-256을 대조할 수 있습니다.
 
 ### Mac
 
 macOS 14.4 이상(Apple silicon 및 Intel 지원)이 필요합니다. Apple silicon의 경우 macOS 14.4–15에서는 먼저 시스템 설정 › 키보드에서 "받아쓰기"를 켜고 들을 언어를 추가해야 하며, macOS 26에서는 새 기기 내 모델을 바로 쓰므로 받아쓰기를 켤 필요가 없습니다. Intel 버전은 클라우드 Ming으로 인식하므로 Ling 키를 설정해야 합니다.
 
-`Cicada-<버전>-macOS-AppleSilicon.dmg` 또는 `Cicada-<버전>-macOS-Intel.dmg`를 내려받아 응용 프로그램 폴더로 끌어다 놓으세요(`shasum -a 256 Cicada-*.dmg`로 검증 가능). Apple 서명과 공증을 받아 더블클릭하면 바로 열립니다. 초기 안내에 따라 권한을 켜고 샘플 회의를 들어보면 됩니다.
+`ListenMe-<버전>-macOS-AppleSilicon.dmg` 또는 `ListenMe-<버전>-macOS-Intel.dmg`를 내려받아 응용 프로그램 폴더로 끌어다 놓으세요(`shasum -a 256 ListenMe-*.dmg`로 검증 가능). Apple 서명과 공증을 받아 더블클릭하면 바로 열립니다. 초기 안내에 따라 권한을 켜고 샘플 회의를 들어보면 됩니다.
 
 <p align="center">
   <img src="docs/onboarding.png" width="640" alt="2인 샘플 회의를 재생하며 실시간 이중 언어 자막을 보여주는 초기 안내 2단계">
@@ -184,10 +180,10 @@ iOS / iPadOS 26 이상이 필요합니다. 지금은 공개 베타입니다. App
 
 ## 제거
 
-Cicada를 종료하고 응용 프로그램 폴더에서 휴지통으로 끌어다 놓으면 됩니다. 회의 기록과 녹음은 `~/Library/Application Support/LiveSubs`에 있으며 필요 없으면 수동으로 지우세요. 설정을 지우려면 다음을 실행하세요.
+ListenMe를 종료하고 응용 프로그램 폴더에서 휴지통으로 끌어다 놓으면 됩니다. 회의 기록과 녹음은 `~/Library/Application Support/LiveSubs`에 있으며 필요 없으면 수동으로 지우세요. 설정을 지우려면 다음을 실행하세요.
 
 ```bash
-defaults delete com.wquguru.cicada
+defaults delete com.stephen.ear
 ```
 
 ## 개발
@@ -195,12 +191,12 @@ defaults delete com.wquguru.cicada
 Mac 버전은 Xcode Command Line Tools(`xcode-select --install`)만 설치하면 되며 서드파티 의존성이 없습니다. macOS 27에서 `SwiftUIMacros` 누락 오류가 나면 전체 Xcode를 설치하고 `sudo xcode-select -s /Applications/Xcode.app`을 실행하세요. 다른 플랫폼 빌드는 [windows/README.md](windows/README.md), [linux/README.md](linux/README.md), [android/README.md](android/README.md)를 참고하세요.
 
 ```bash
-scripts/build.sh            # 개발 버전 빌드 → build/Cicada.app (이름은 Cicada Dev, 정식 버전과 동시 실행 가능)
-open build/Cicada.app
+scripts/build.sh            # 개발 버전 빌드 → build/ListenMe.app (이름은 ListenMe Dev, 정식 버전과 동시 실행 가능)
+open build/ListenMe.app
 scripts/package.sh          # 정식 버전 DMG, zip 및 SHA-256 체크섬 패키징
 ```
 
-코드 아키텍처는 [AGENTS.md](AGENTS.md)에 있으며, 웹사이트 소스는 `site/`(`scripts/site.py`로 생성)에 있고, 업데이트 내역은 [CHANGELOG.md](CHANGELOG.md) 또는 [웹사이트 변경 로그](https://cicada.indaloop.app/ko/changelog/)에서 볼 수 있습니다.
+코드 아키텍처는 [AGENTS.md](AGENTS.md)에 있습니다. `site/`의 웹사이트 소스(`scripts/site.py`로 생성)는 업스트림에서 이어받은 것이며, 업데이트 내역은 [CHANGELOG.md](CHANGELOG.md)에서 볼 수 있습니다.
 
 ## 라이선스
 

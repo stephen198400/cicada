@@ -86,7 +86,7 @@ final class UpdateChecker {
         let shipped = releases.compactMap { release -> Update? in
             guard release.draft != true, release.prerelease != true,
                   let url = URL(string: release.html_url),
-                  let zip = release.assets.first(where: { $0.name.hasPrefix("Cicada-") && $0.name.hasSuffix(suffix) })
+                  let zip = release.assets.first(where: { $0.name.hasPrefix("ListenMe-") && $0.name.hasSuffix(suffix) })
             else { return nil }
             let checksums = release.assets.first { $0.name == "checksums.txt" }
             return Update(version: release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "v")), url: url,

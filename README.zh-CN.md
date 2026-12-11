@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="知了图标">
+  <img src="docs/icon.png" width="128" height="128" alt="ListenMe 图标">
 </p>
 
-<h1 align="center">知了 · Cicada</h1>
+<h1 align="center">ListenMe</h1>
 
 <p align="center">
   任何会议、任何直播，没有语言障碍。<br>
@@ -10,11 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://cicada.indaloop.app"><img src="https://img.shields.io/badge/官网-cicada.indaloop.app-E8552B?style=for-the-badge" alt="官网 cicada.indaloop.app" height="36"></a>
-  &nbsp;
-  <a href="https://cicada.indaloop.app/download/"><img src="https://img.shields.io/badge/下载-Mac%20·%20Windows%20·%20Linux%20·%20Android%20·%20iPhone%20·%20iPad-15171C?style=for-the-badge" alt="下载 Mac、Windows、Linux、Android、iPhone 和 iPad 版" height="36"></a>
-  &nbsp;
-  <a href="https://x.com/wquguru"><img src="https://img.shields.io/badge/关注-@wquguru-000000?style=for-the-badge&logo=x&logoColor=white" alt="在 X 上关注 @wquguru" height="36"></a>
+  ListenMe 是我们从 <a href="https://github.com/wquguru/cicada">知了（Cicada）</a> 分出来独立维护的版本，不再跟随上游更新。
 </p>
 
 <p align="center">
@@ -31,14 +27,14 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
 > [!WARNING]
-> **声明**: 知了与任何加密货币、代币或 NFT 无关，从未发行、也不会发行任何币。
+> **声明**: ListenMe 与任何加密货币、代币或 NFT 无关，从未发行、也不会发行任何币。
 
-开会或看直播时，知了实时给双语字幕，边听边写结构化纪要。轮到你发言，按住说话键（Mac 右 `⌥`，Windows 右 `Ctrl`，没有右 Ctrl 可在设置里换）开口，对方直接在会里听到译文语音。知了直接听系统声音，不往会里塞机器人，对方完全无感。在 Apple 芯片的 Mac 上全部本机识别，声音不出电脑。
+开会或看直播时，ListenMe 实时给双语字幕，边听边写结构化纪要。轮到你发言，按住说话键（Mac 右 `⌥`，Windows 右 `Ctrl`，没有右 Ctrl 可在设置里换）开口，对方直接在会里听到译文语音。ListenMe 直接听系统声音，不往会里塞机器人，对方完全无感。在 Apple 芯片的 Mac 上全部本机识别，声音不出电脑。
 
 **能在哪里用**：电脑能出声的地方都行——腾讯会议、飞书、钉钉、企业微信、Zoom、Teams、Google Meet、Webex、Discord、Telegram 语音，还有 X Spaces、YouTube、Twitch、B 站直播、播客和网页。手机上系统不让录通话和会议 app 的声音，开外放用“面对面”就行。
 
 <p align="center">
-  <img src="docs/demo.gif" width="800" alt="YouTube 播着 Bloomberg 英文直播，右边是知了实时整理的中文纪要、议题与鱼骨图，底部是双语字幕">
+  <img src="docs/demo.gif" width="800" alt="YouTube 播着 Bloomberg 英文直播，右边是 ListenMe 实时整理的中文纪要、议题与鱼骨图，底部是双语字幕">
 </p>
 
 ## 平台
@@ -51,7 +47,7 @@
 | Android | Android 10+ | 需 AI 服务 key；视频与直播字幕、面对面互译，见 [android/](android/README.md) |
 | iPhone / iPad | iOS / iPadOS 26+ | TestFlight 公开测试。本机识别（不填 key 也能用）；用麦克风听现场，也能通过屏幕广播听其他 app；面对面互译，见[下文](#iphone-和-ipad) |
 
-安装包都在 [官网下载页](https://cicada.indaloop.app/download/) 和 [Releases](https://github.com/wquguru/cicada/releases)。iPhone 和 iPad 版从 [TestFlight](https://testflight.apple.com/join/6qzpqJQf) 安装。各平台共用版本号和会议记录格式，下面以 Mac 版为例说明功能。
+Mac 版发布在 [Releases](https://github.com/stephen198400/cicada/releases)。Windows、Linux、Android、iPhone 和 iPad 版来自上游知了：代码还在本仓库，但 ListenMe 暂不发布，所以下面的文件名仍叫 Cicada。下面以 Mac 版为例说明功能。
 
 ## 主要功能
 
@@ -134,7 +130,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 ## 配置 Ling API key
 
 1. 去 [Ling 开放平台](https://chat.ant-ling.com/platform/api) 注册登录，创建令牌，复制 `sk-` 开头的 key。
-2. 打开知了“设置 › AI 服务”（或纪要窗口顶部提示框），粘贴保存即可。
+2. 打开 ListenMe“设置 › AI 服务”（或纪要窗口顶部提示框），粘贴保存即可。
 
 **注册不了 Ling？** 在“设置 › AI 服务”右上角（或引导页点“用不了 Ling？”）可以换成 OpenRouter、ZenMux、OpenAI，或任何 OpenAI 兼容服务（包括 Ollama、vLLM、SGLang、Qwen3-ASR、Whisper 等本机或局域网服务）。
 
@@ -142,13 +138,13 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 ## 系统要求与安装
 
-安装包都在 [Releases 页面](https://github.com/wquguru/cicada/releases/latest) 或 [官网](https://cicada.indaloop.app)，可用 Releases 里的 `checksums.txt` 核对 SHA-256。有问题可以去 X 找作者 [@wquguru](https://x.com/wquguru)。
+安装包在 [Releases 页面](https://github.com/stephen198400/cicada/releases/latest)，可用 Releases 里的 `checksums.txt` 核对 SHA-256。
 
 ### Mac
 
 需要 macOS 14.4+（支持 Apple 芯片与 Intel）。Apple 芯片在 macOS 14.4–15 上要先去系统设置 › 键盘里打开“听写”并添加要听的语言；macOS 26 直接用新本机模型，不用开听写；Intel 版走云端 Ming 识别，需要配 Ling key。
 
-下载 `Cicada-<版本>-macOS-AppleSilicon.dmg` 或 `Cicada-<版本>-macOS-Intel.dmg`，拖进应用程序文件夹（可用 `shasum -a 256 Cicada-*.dmg` 校验）。已通过苹果签名与公证，双击就能打开。跟着首次引导开权限、试听示例会议即可。
+下载 `ListenMe-<版本>-macOS-AppleSilicon.dmg` 或 `ListenMe-<版本>-macOS-Intel.dmg`，拖进应用程序文件夹（可用 `shasum -a 256 ListenMe-*.dmg` 校验）。已通过苹果签名与公证，双击就能打开。跟着首次引导开权限、试听示例会议即可。
 
 <p align="center">
   <img src="docs/onboarding.png" width="640" alt="首次引导第二步，播放双人示例会议并实时显示双语字幕">
@@ -184,10 +180,10 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 ## 卸载
 
-退出知了，从应用程序文件夹拖进废纸篓即可。会议记录和录音在 `~/Library/Application Support/LiveSubs`，不用可手动删。清除设置运行：
+退出 ListenMe，从应用程序文件夹拖进废纸篓即可。会议记录和录音在 `~/Library/Application Support/LiveSubs`，不用可手动删。清除设置运行：
 
 ```bash
-defaults delete com.wquguru.cicada
+defaults delete com.stephen.ear
 ```
 
 ## 开发
@@ -195,12 +191,12 @@ defaults delete com.wquguru.cicada
 Mac 版只需安装 Xcode Command Line Tools（`xcode-select --install`），无第三方依赖。macOS 27 上若报 `SwiftUIMacros` 缺失，安装完整 Xcode 并运行 `sudo xcode-select -s /Applications/Xcode.app`。其他平台构建见 [windows/README.md](windows/README.md)、[linux/README.md](linux/README.md)、[android/README.md](android/README.md)。
 
 ```bash
-scripts/build.sh            # 编译开发版 → build/Cicada.app（名为 Cicada Dev，可与正式版同时运行）
-open build/Cicada.app
+scripts/build.sh            # 编译开发版 → build/ListenMe.app（名为 ListenMe Dev，可与正式版同时运行）
+open build/ListenMe.app
 scripts/package.sh          # 打包正式版 DMG、zip 和 SHA-256 校验值
 ```
 
-代码架构见 [AGENTS.md](AGENTS.md)，官网源码在 `site/`（由 `scripts/site.py` 生成），更新记录见 [CHANGELOG.md](CHANGELOG.md) 或[官网更新日志](https://cicada.indaloop.app/changelog/)。
+代码架构见 [AGENTS.md](AGENTS.md)。`site/` 里的官网源码（由 `scripts/site.py` 生成）沿用自上游，更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 开源协议
 

@@ -1,6 +1,6 @@
 ---
 name: audio-test
-description: Test Cicada with real sound on the Mac — a scripted meeting from the speakers, a person in the room played by an ESP32 speaker next to the mic, the talk key held from the shell — and score each round against a pass line. Use after any change to the room mic (打开麦克风, EchoGate, EchoMatch), 同声传译 (the talk key, its mic, echo cancellation, the virtual mic), voice activity or recognition from a mic; or for "实测", "测回声", "测同声传译", "混合会议实测", "抢话测试".
+description: Test ListenMe with real sound on the Mac — a scripted meeting from the speakers, a person in the room played by an ESP32 speaker next to the mic, the talk key held from the shell — and score each round against a pass line. Use after any change to the room mic (打开麦克风, EchoGate, EchoMatch), 同声传译 (the talk key, its mic, echo cancellation, the virtual mic), voice activity or recognition from a mic; or for "实测", "测回声", "测同声传译", "混合会议实测", "抢话测试".
 ---
 
 # Audio test
@@ -25,8 +25,8 @@ Scripts: `clips.py` writes every clip into `$WORK` (default `$TMPDIR/cicada-room
 
 ## Before the first round
 
-- `ListAgents`: tell the sessions on this repo you hold the dev build, the speakers and the mic, and ask who used it last; nobody else rebuilds or drives `build/Cicada.app` until you say so. Build it yourself and check the panel's `main @ <commit>` line is yours.
-- Nothing else makes sound: quit the release Cicada (`osascript -e 'quit app id "com.wquguru.cicada"'`; if it hangs, `kill -TERM`), shut simulators (`xcrun simctl shutdown all`). `pmset -g assertions | grep -i audio` lists who plays or records. Ask before closing what the user may be using.
+- `ListAgents`: tell the sessions on this repo you hold the dev build, the speakers and the mic, and ask who used it last; nobody else rebuilds or drives `build/ListenMe.app` until you say so. Build it yourself and check the panel's `main @ <commit>` line is yours.
+- Nothing else makes sound: quit the release ListenMe (`osascript -e 'quit app id "com.stephen.ear"'`; if it hangs, `kill -TERM`), shut simulators (`xcrun simctl shutdown all`). `pmset -g assertions | grep -i audio` lists who plays or records. Ask before closing what the user may be using.
 - `audio list`: output the MacBook speakers, the MacBook mic's level about 0.5. **AirPods take the output when they connect** and the clips then play in the user's ears: the scripts force the output every round; ask the user before playing out loud.
 - The terminal has no microphone permission: `ffmpeg -f avfoundation` records zeros. Judge the mic through the app only.
 - 同声传译 needs a working AI service (`lsctl aiState`); the dev build's service is the user's setting: switch it only for the test and put it back.

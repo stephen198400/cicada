@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Cicada のアイコン">
+  <img src="docs/icon.png" width="128" height="128" alt="ListenMe icon">
 </p>
 
-<h1 align="center">Cicada · 知了</h1>
+<h1 align="center">ListenMe</h1>
 
 <p align="center">
   どんな会議も、どんな配信も、言葉の壁なく。<br>
@@ -10,11 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://cicada.indaloop.app/ja/"><img src="https://img.shields.io/badge/Website-cicada.indaloop.app-E8552B?style=for-the-badge" alt="Website: cicada.indaloop.app" height="36"></a>
-  &nbsp;
-  <a href="https://cicada.indaloop.app/ja/download/"><img src="https://img.shields.io/badge/Download-Mac%20·%20Windows%20·%20Linux%20·%20Android%20·%20iPhone%20·%20iPad-15171C?style=for-the-badge" alt="Mac・Windows・Linux・Android・iPhone・iPad 版をダウンロード" height="36"></a>
-  &nbsp;
-  <a href="https://x.com/wquguru"><img src="https://img.shields.io/badge/Follow-@wquguru-000000?style=for-the-badge&logo=x&logoColor=white" alt="X で @wquguru をフォロー" height="36"></a>
+  ListenMe は <a href="https://github.com/wquguru/cicada">Cicada（知了）</a> から分かれて独自に保守しているフォークで、上流の更新には追従しません。
 </p>
 
 <p align="center">
@@ -31,14 +27,14 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
 > [!WARNING]
-> **お知らせ**: Cicada はいかなる暗号資産・トークン・NFT とも無関係です。コインを発行したことはなく、今後も発行しません。
+> **お知らせ**: ListenMe はいかなる暗号資産・トークン・NFT とも無関係です。コインを発行したことはなく、今後も発行しません。
 
-会議やライブ配信の間、Cicada はリアルタイムの二か国語字幕を出しながら、構造化された議事メモを書き進めます。発言するときは、話すキー（Mac は右の `⌥`、Windows は右の `Ctrl`、変更可）を押したまま話せば、翻訳された音声がそのまま会議の相手に届きます。システムの音声を直接読み取るため、会議にボットを入れる必要はなく、相手には気づかれません。Apple シリコンの Mac ではすべて端末内で認識するため、音声が外に出ることはありません。
+会議やライブ配信の間、ListenMe はリアルタイムの二か国語字幕を出しながら、構造化された議事メモを書き進めます。発言するときは、話すキー（Mac は右の `⌥`、Windows は右の `Ctrl`、変更可）を押したまま話せば、翻訳された音声がそのまま会議の相手に届きます。システムの音声を直接読み取るため、会議にボットを入れる必要はなく、相手には気づかれません。Apple シリコンの Mac ではすべて端末内で認識するため、音声が外に出ることはありません。
 
 **使える場所**：パソコンから音が出るものなら何でも使えます。Tencent Meeting、Feishu、DingTalk、WeCom、Zoom、Teams、Google Meet、Webex、Discord、Telegram の音声通話、X スペース、YouTube、Twitch、Bilibili Live、ポッドキャスト、ブラウザなどに対応しています。スマートフォンでは、OS の制限により通話や会議アプリの音声を録音できないため、スピーカーフォンにして「対面」モードをお使いください。
 
 <p align="center">
-  <img src="docs/demo.gif" width="800" alt="YouTube の Bloomberg の英語のライブ配信。右側に Cicada のリアルタイムの中国語のメモ、トピック、フィッシュボーン図、下部に二か国語の字幕が表示されています">
+  <img src="docs/demo.gif" width="800" alt="YouTube の Bloomberg の英語のライブ配信。右側に ListenMe のリアルタイムの中国語のメモ、トピック、フィッシュボーン図、下部に二か国語の字幕が表示されています">
 </p>
 
 ## 対応プラットフォーム
@@ -51,7 +47,7 @@
 | Android | Android 10 以降 | AI サービスのキーが必要。動画や配信の字幕、対面での通訳。[android/](android/README.md) を参照 |
 | iPhone / iPad | iOS / iPadOS 26 以降 | TestFlight で公開ベータ。端末内で認識（キーなしでも利用可）。マイクで会議室を聞き取り、画面ブロードキャストでほかのアプリも聞けます。対面での通訳。[下記](#iphone-と-ipad)を参照 |
 
-インストーラーは[公式サイトのダウンロードページ](https://cicada.indaloop.app/ja/download/)と [Releases](https://github.com/wquguru/cicada/releases) にあります。iPhone・iPad 版は [TestFlight](https://testflight.apple.com/join/6qzpqJQf) からインストールします。すべてのプラットフォームはバージョン番号と会議の記録形式を共有しており、以下では Mac 版を例に機能を説明します。
+Mac 版は [Releases](https://github.com/stephen198400/cicada/releases) で公開しています。Windows、Linux、Android、iPhone、iPad 版は上流の Cicada から来たもので、コードはこのリポジトリにありますが ListenMe ではまだ公開していないため、以下のファイル名は Cicada のままです。以下では Mac 版を例に機能を説明します。
 
 ## 主な機能
 
@@ -134,7 +130,7 @@ Mac 版は使う機能に必要な権限だけを求め、拒否してもほか�
 ## Ling API キーの設定
 
 1. [Ling オープンプラットフォーム](https://chat.ant-ling.com/platform/api)で登録・ログインし、トークンを作成して `sk-` で始まるキーをコピーします。
-2. Cicada の「設定 › AI サービス」（またはメモのウィンドウ上部のプロンプト）を開き、貼り付けて保存します。
+2. ListenMe の「設定 › AI サービス」（またはメモのウィンドウ上部のプロンプト）を開き、貼り付けて保存します。
 
 **Ling に登録できない場合：**「設定 › AI サービス」の右上（または初回ガイドの「Ling が使えませんか？」）から、OpenRouter、ZenMux、OpenAI、または任意の OpenAI 互換サービス（Ollama、vLLM、SGLang、Qwen3-ASR、Whisper などのローカル・LAN 内サービスを含む）に切り替えられます。
 
@@ -142,13 +138,13 @@ Mac 版は使う機能に必要な権限だけを求め、拒否してもほか�
 
 ## 動作環境とインストール
 
-インストーラーはすべて [Releases ページ](https://github.com/wquguru/cicada/releases/latest)または[公式サイト](https://cicada.indaloop.app/ja/)にあり、Releases の `checksums.txt` で SHA-256 を照合できます。質問があれば X で作者の [@wquguru](https://x.com/wquguru) までご連絡ください。
+インストーラーは [Releases ページ](https://github.com/stephen198400/cicada/releases/latest)にあり、Releases の `checksums.txt` で SHA-256 を照合できます。
 
 ### Mac
 
 macOS 14.4 以降（Apple シリコンおよび Intel 対応）が必要です。Apple シリコンの macOS 14.4〜15 では、先にシステム設定 › キーボードで「音声入力」をオンにし、聞き取りたい言語を追加してください。macOS 26 では新しい端末内モデルを直接使うため音声入力は不要です。Intel 版はクラウドの Ming で認識するため、Ling キーの設定が必要です。
 
-`Cicada-<バージョン>-macOS-AppleSilicon.dmg` または `Cicada-<バージョン>-macOS-Intel.dmg` をダウンロードし、アプリケーションフォルダにドラッグします（`shasum -a 256 Cicada-*.dmg` で検証可能）。Apple の署名と公証を受けているため、ダブルクリックで開けます。初回ガイドに従って権限を許可し、サンプル会議を試聴すれば準備完了です。
+`ListenMe-<バージョン>-macOS-AppleSilicon.dmg` または `ListenMe-<バージョン>-macOS-Intel.dmg` をダウンロードし、アプリケーションフォルダにドラッグします（`shasum -a 256 ListenMe-*.dmg` で検証可能）。Apple の署名と公証を受けているため、ダブルクリックで開けます。初回ガイドに従って権限を許可し、サンプル会議を試聴すれば準備完了です。
 
 <p align="center">
   <img src="docs/onboarding.png" width="640" alt="オンボーディングのステップ 2。リアルタイムの二か国語の字幕付きで、2 人のサンプルの会議を再生しています">
@@ -184,10 +180,10 @@ iOS / iPadOS 26 以降が必要です。現在は公開ベータ版です。App 
 
 ## アンインストール
 
-Cicada を終了し、アプリケーションフォルダからゴミ箱にドラッグします。会議の記録と録音は `~/Library/Application Support/LiveSubs` にあり、不要であれば手動で削除できます。設定を消去するには次を実行します：
+ListenMe を終了し、アプリケーションフォルダからゴミ箱にドラッグします。会議の記録と録音は `~/Library/Application Support/LiveSubs` にあり、不要であれば手動で削除できます。設定を消去するには次を実行します：
 
 ```bash
-defaults delete com.wquguru.cicada
+defaults delete com.stephen.ear
 ```
 
 ## 開発
@@ -195,12 +191,12 @@ defaults delete com.wquguru.cicada
 Mac 版は Xcode Command Line Tools（`xcode-select --install`）を入れるだけでよく、サードパーティの依存関係はありません。macOS 27 で `SwiftUIMacros` が見つからないエラーが出る場合は、完全版の Xcode をインストールして `sudo xcode-select -s /Applications/Xcode.app` を実行してください。ほかのプラットフォームのビルドについては [windows/README.md](windows/README.md)、[linux/README.md](linux/README.md)、[android/README.md](android/README.md) をご覧ください。
 
 ```bash
-scripts/build.sh            # 编译开发版 → build/Cicada.app（名为 Cicada Dev，可与正式版同时运行）
-open build/Cicada.app
+scripts/build.sh            # 编译开发版 → build/ListenMe.app（名为 ListenMe Dev，可与正式版同时运行）
+open build/ListenMe.app
 scripts/package.sh          # 打包正式版 DMG、zip 和 SHA-256 校验值
 ```
 
-コードの設計は [AGENTS.md](AGENTS.md) を参照してください。公式サイトのソースは `site/` にあり（`scripts/site.py` で生成）、更新履歴は [CHANGELOG.md](CHANGELOG.md) または[公式サイトの更新履歴](https://cicada.indaloop.app/changelog/)にあります。
+コードの設計は [AGENTS.md](AGENTS.md) を参照してください。`site/` の公式サイトのソース（`scripts/site.py` で生成）は上流から引き継いだもので、更新履歴は [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ## ライセンス
 

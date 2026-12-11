@@ -19,8 +19,8 @@ jobs:
       - run: scripts/package.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Cicada
+          name: ListenMe
           path: |
-            build/Cicada-*.dmg
-            build/Cicada-*.zip
+            build/ListenMe-*.dmg
+            build/ListenMe-*.zip
             build/checksums.txt

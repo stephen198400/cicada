@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ -d build/Cicada.app && -f build/dmg/background.tiff ]] || { echo "run scripts/package.sh first" >&2; exit 1; }
+[[ -d build/ListenMe.app && -f build/dmg/background.tiff ]] || { echo "run scripts/package.sh first" >&2; exit 1; }
 WORK=/tmp/cicada-dmg-template
 [[ ! -e "/Volumes/Cicada" ]] || { echo "eject the volume named Cicada first" >&2; exit 1; }
 rm -rf "$WORK" && mkdir -p "$WORK/stage/.background"
-cp -R build/Cicada.app "$WORK/stage/"
+cp -R build/ListenMe.app "$WORK/stage/"
 ln -s /Applications "$WORK/stage/Applications"
 cp build/dmg/background.tiff "$WORK/stage/.background/background.tiff"
 hdiutil create -quiet -srcfolder "$WORK/stage" -volname "Cicada" -fs HFS+ -format UDRW -size 60m "$WORK/rw.dmg"
@@ -25,7 +25,7 @@ tell application "Finder"
     set icon size of opts to 112
     set text size of opts to 13
     set background picture of opts to file ".background:background.tiff"
-    set position of item "Cicada.app" of container window to {170, 175}
+    set position of item "ListenMe.app" of container window to {170, 175}
     set position of item "Applications" of container window to {470, 175}
     update without registering applications
     delay 2
