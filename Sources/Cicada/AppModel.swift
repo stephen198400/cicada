@@ -768,17 +768,14 @@ final class AppModel: ObservableObject {
     func setRunning(_ on: Bool) { on ? start(byUser: true) : requestStop() }
 
     func requestStop() {
-        guard listen.isRunning, let id = store.liveID, let s = store.session(id), !s.lines.isEmpty else { stop(); return }
-        NSApp.activate()
-        let alert = NSAlert()
-        alert.messageText = L("结束这场会议？")
-        alert.informativeText = L("已记录 \(NotesEngine.clock(Date().timeIntervalSince(s.startedAt))) · \(s.lines.count) 句。结束后停止收听，并整理一份完整版纪要。")
-        let end = alert.addButton(withTitle: L("结束会议"))
-        let keep = alert.addButton(withTitle: L("继续记录"))
-        end.hasDestructiveAction = true
-        end.keyEquivalent = ""
-        keep.keyEquivalent = "\r"
-        if alert.runModal() == .alertFirstButtonReturn { stop() }
+        let id = store.liveID
+        stop()
+        notesWindow.hide()
+        openMainWindow?()
+        if let id, store.session(id) != nil {
+            mainShow = nil
+            mainShow = "\(id),notes"
+        }
     }
 
     func setDiagnostics(_ on: Bool) {
@@ -1877,7 +1874,7 @@ final class AppModel: ObservableObject {
             }
         case "pickLanguage":
             if let lang = sourceLanguages.first(where: { $0.locale == arg }) { listen.pickLanguage(lang) }
-        case "stop": stop()
+        case "stop": arg == "user" ? requestStop() : stop()
         case "source": sourceSelection = arg
         case "listenSource", "mic":
             setMic(arg == "on" || arg == "room" || arg == "both")

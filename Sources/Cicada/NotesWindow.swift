@@ -203,7 +203,6 @@ struct NotesWindowView: View {
     @State private var badgeHover = false
     @State private var badgeHint = false
     @State private var width: CGFloat = 460
-    @State private var confirmEnd = false
     @State private var languageOpen = false
     @State private var editingVoice: Int?
     @State private var notesScrolledAt = Date.distantPast
@@ -509,32 +508,14 @@ struct NotesWindowView: View {
     // MARK: Ending a meeting
 
     private func askToEnd() {
-        if heard == 0 { model.stop() } else { confirmEnd = true }
+        model.requestStop()
     }
 
     @ViewBuilder
     private var meetingBar: some View {
         if live {
-            if let p = model.ending { MeetingEndingStrip(model: model, pending: p).padding(.bottom, confirmEnd ? 8 : 0) }
-            if languageOpen && !confirmEnd { languageCard(session?.id ?? "") }
-            if confirmEnd {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("结束这场会议？").font(.system(size: 14, weight: .bold))
-                    Text("已记录 \(NotesEngine.clock(elapsed)) · \(heard) 句。结束后停止收听，并整理一份完整版纪要。")
-                        .font(.system(size: 12)).foregroundStyle(Palette.secondary).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 8) {
-                        SoftButton(L("继续记录")) { confirmEnd = false }
-                        SoftButton(L("结束会议"), dark: true) {
-                            confirmEnd = false
-                            model.stop()
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Palette.accentPale))
-            }
+            if let p = model.ending { MeetingEndingStrip(model: model, pending: p) }
+            if languageOpen { languageCard(session?.id ?? "") }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {

@@ -281,7 +281,6 @@
 "听不到会议室" = "Can't hear the room";
 "麦克风没允许，现在只在记电脑声音。点按去设置" = "The microphone isn't allowed, so only the Mac's audio is being recorded. Click to open Settings";
 "结束这场会议？" = "End this meeting?";
-"已记录 %@ · %lld 句。结束后停止收听，并整理一份完整版纪要。" = "Recorded %@ · %lld lines. Ending stops listening and writes the full notes.";
 "结束会议" = "End Meeting";
 "继续记录" = "Keep Recording";
 "右 ⌥ 只能用于“按住说话”" = "Right ⌥ can only be used for “Hold to talk”";
