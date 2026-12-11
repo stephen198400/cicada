@@ -729,7 +729,7 @@ struct AISettingsView: View {
         case .ok(let s): ling.aiCheck.busy ? L("\(name) 现在很忙") : AICheckSummary.text(ling.aiCheck).map { "\(settings.textModel) · \($0)" }
             ?? L("\(settings.textModel) · 响应约 \(String(format: "%.1f", s)) 秒")
         case .invalid, .unreachable: nil
-        case .none: Recognition.cloudOnly ? L("填入 Ling key 后才能识别语音、出字幕和纪要") : L("不填 key 时，字幕和翻译仍可正常使用")
+        case .none: Recognition.cloudOnly ? L("填入 API key 后才能识别语音、出字幕和纪要") : L("不填 key 时，字幕和翻译仍可正常使用")
         default: nil
         }
     }
@@ -771,15 +771,13 @@ struct AISettingsView: View {
         if provider.clones {
             usageRow(L("你自己的声音"), tag: on ? uses : ling.hasKey ? L("暂不可用") : L("需要 key"), style: on ? .ok : .off,
                      note: on ? L("录一段，让对方听到你的音色") : later)
-        } else {
-            usageRow(L("你自己的声音"), tag: L("只有 Ling"), style: .ling, note: L("换用 Ling 才有"))
         }
         if Recognition.cloudOnly {
             if provider.hearsAudio {
                 usageRow(L("语音识别"), tag: on ? uses : ling.hasKey ? L("暂不可用") : L("需要 key"), style: on ? .ok : .off,
                          note: on ? L("识别和翻译一步完成") : later, divider: false)
             } else {
-                usageRow(L("语音识别"), tag: L("只有 Ling"), style: .ling, note: L("换用 Ling 才有"), divider: false)
+                usageRow(L("语音识别"), tag: L("需要 key"), style: .off, note: L("填入能识别语音的服务"), divider: false)
             }
         } else {
             usageRow(L("语音识别"), tag: L("本机"), style: .off, note: L("更快，不花钱"), divider: false)

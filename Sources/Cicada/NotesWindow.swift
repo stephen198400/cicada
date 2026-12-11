@@ -616,7 +616,7 @@ struct NotesWindowView: View {
                            ? L("字幕和纪要等 \(serviceLabel) 恢复 · 连上后自动继续")
                            : lastCovered > 0 ? L("纪要等 \(serviceLabel) 恢复 · 停在 \(NotesEngine.clock(lastCovered))，字幕照常")
                                              : L("纪要等 \(serviceLabel) 恢复 · 字幕照常"),
-                           action: model.canSwitchToLing ? (L("改用 Ling"), { model.switchToLing() }) : nil)
+                           action: nil)
             }
         case .failed where live:
             StatusLine(tone: .info, text: L("这轮纪要没写好 · 下轮自动补上"))
@@ -678,7 +678,7 @@ struct NotesWindowView: View {
                                    : L("填好 \(p.name) 的 key 后用它翻译，还会整理出纪要。"))
                     .font(.system(size: 12)).foregroundStyle(Palette.secondary).lineSpacing(2)
             } else {
-                Text(Recognition.cloudOnly ? L("识别语音和生成纪要需要 Ling key") : L("生成纪要需要 API key")).font(.system(size: 15, weight: .bold))
+                Text(Recognition.cloudOnly ? L("识别语音和生成纪要需要 API key") : L("生成纪要需要 API key")).font(.system(size: 15, weight: .bold))
                 Text(Recognition.cloudOnly
                      ? L("填好 \(p.name) 的 key 后，立即开始识别语音、出双语字幕和实时纪要。")
                      : L("文字记录仍在保存。填好 \(p.name) 的 key 后，会从头整理出整场纪要。"))

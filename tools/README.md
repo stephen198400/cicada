@@ -1,7 +1,7 @@
 # 测试小工具
 
 开发版（`scripts/build.sh`，bundle id `com.stephen.ear.dev`）默认就接受这些调试命令，日志在 `/tmp/livesubs-dev-debug.log`。
-正式版需要先打开调试模式：`defaults write com.wquguru.cicada debug -bool true`，然后重启 App；日志在 `/tmp/livesubs-debug.log`。
+正式版需要先打开调试模式：`defaults write com.stephen.ear debug -bool true`，然后重启 App；日志在 `/tmp/livesubs-debug.log`。
 
 编译：`swiftc -O lsctl.swift -o lsctl`（其他几个文件同理）。
 

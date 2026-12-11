@@ -91,7 +91,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var voicePending: Set<String> = []
     @Published var liveTranslation = ""
     @Published var onboardingStep = 1
-    @Published var onboardingKeySkip = false
     enum SpeakStep { case followSetting, ask, checklist }
     @Published var onboardingSpeakSetup = SpeakStep.followSetting
     @Published var mainShow: String?
@@ -1140,14 +1139,6 @@ final class AppModel: ObservableObject {
         Task { await ling.setKey(key) }
     }
 
-    var canSwitchToLing: Bool { settings.provider.id != .ling && AIKey.read("ling") != nil }
-
-    func switchToLing() {
-        guard canSwitchToLing else { return }
-        settings.aiProvider = AIProvider.Kind.ling.rawValue
-        applyAIService(immediate: true)
-    }
-
     func applyAIService(immediate: Bool = false) {
         let c = settings.aiConfig
         switch c.provider.id {
@@ -1854,11 +1845,6 @@ final class AppModel: ObservableObject {
                 case .failed(let code, _): debugLog("share: failed \(code)")
                 }
             }
-        case "shareSheet":
-            if !arg.isEmpty { openMainWindow?(); mainShow = arg }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                NotificationCenter.default.post(name: .debugShareSheet, object: arg.isEmpty ? nil : arg)
-            }
         case "unshare":
             guard let r = ShareStore.read(arg) else { debugFail("share: \(arg) not shared"); break }
             Task { debugLog("share: revoked \(await ShareClient.shared.revoke(r, sessionID: arg))") }
@@ -1911,7 +1897,6 @@ final class AppModel: ObservableObject {
         case "onboarding":
             let p = arg.split(separator: ",").map(String.init)
             onboardingStep = min(max(Int(p.first ?? "") ?? 1, 1), OnboardingView.done)
-            onboardingKeySkip = p.contains("skip")
             onboardingSpeakSetup = p.contains("setup") ? .checklist : p.contains("ask") ? .ask : .followSetting
             openOnboarding?()
         case "step": onboardingStep = Int(arg) ?? 1
@@ -2242,7 +2227,6 @@ final class AppModel: ObservableObject {
         case "localNetworkProbe":
             if let url = URL(string: arg) { Task { _ = await LocalNetworkProbe.denied(url) } }
         case "aiProvider": settings.aiProvider = AIProvider.named(arg).id.rawValue; applyAIService()
-        case "switchToLing": debugLog("switchToLing offered=\(canSwitchToLing)"); switchToLing()
         case "aiTextModel":
             if settings.provider.id == .ling { settings.aiModel = arg } else { settings.aiModels[settings.aiProvider] = arg }
             applyAIService(immediate: true)

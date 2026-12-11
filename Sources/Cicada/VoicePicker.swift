@@ -82,7 +82,7 @@ struct VoiceSection: View {
 
     private var keyNudge: some View {
         HStack(spacing: 10) {
-            Text(ling.provider.id == .ling ? L("填入 Ling key：声音更自然，还能用你自己的声音") : L("填好 AI 服务的 key，声音更自然"))
+            Text("填好 AI 服务的 key，声音更自然")
                 .font(.system(size: 12)).foregroundStyle(Palette.secondary)
             Spacer(minLength: 6)
             Button("去填写") { model.settingsSection = .ai }.buttonStyle(.plain)
@@ -173,21 +173,7 @@ struct VoiceSection: View {
         let has = VoiceReference.exists && cloneVersion >= 0
         let selected = chosen == "clone"
         if !ling.provider.clones {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(Palette.fill)
-                    Image(systemName: "mic").font(.system(size: 12)).foregroundStyle(Palette.tertiary)
-                }
-                .frame(width: 28, height: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("我自己的声音").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary)
-                    Text("只有 Ling 能用你自己的声音").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
-                }
-                Spacer(minLength: 6)
-                SoftButton(L("去换成 Ling")) { model.settingsSection = .ai }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Palette.raised)
+            EmptyView()
         } else {
         HStack(spacing: 10) {
             if has {
@@ -239,7 +225,7 @@ struct VoiceSection: View {
 
     private var footnote: String {
         if ling.provider.id != .ling { return ling.speaks ? L("\(ling.provider.name) 用不了时，自动换本机声音") : L("这个服务不出声音，用本机声音") }
-        return ling.usable ? L("Ling 不可用时自动换成本机声音") : L("填入 Ling key 后可用 Ming 声音和你自己的声音")
+        return ling.usable ? L("AI 服务不可用时自动换成本机声音") : L("填好 AI 服务的 key，声音更自然")
     }
 }
 
@@ -363,9 +349,6 @@ struct VoiceCloneSheet: View {
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.line, lineWidth: 1))
-            if !model.ling.clones {
-                Text("需先在“AI 服务”中填入 Ling key，才能使用你自己的声音。").font(.system(size: 12)).foregroundStyle(Palette.error)
-            }
             Text("听起来不像或有杂音？换个安静的地方重录一次。录音仅保存在本机，可随时删除。")
                 .font(.system(size: 12)).foregroundStyle(Palette.tertiary)
             HStack {

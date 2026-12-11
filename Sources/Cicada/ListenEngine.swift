@@ -288,7 +288,7 @@ final class ListenEngine {
             return
         }
         guard !Recognition.cloudOnly || cloudService != nil else {
-            setStatus(L("请先在设置 › AI 服务里填入 Ling key"))
+            setStatus(L("请先在设置 › AI 服务里填入 API key"))
             return
         }
         detection.start()

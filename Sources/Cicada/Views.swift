@@ -355,7 +355,7 @@ extension MenuPanelView {
                     .font(.system(size: 12)).foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             default:
-                Text(Recognition.cloudOnly ? L("填入 Ling key 后才能识别语音、出字幕和纪要") : L("填入 API key 后可生成纪要；文字记录照常保存"))
+                Text(Recognition.cloudOnly ? L("填入 API key 后才能识别语音、出字幕和纪要") : L("填入 API key 后可生成纪要；文字记录照常保存"))
                     .font(.system(size: 12)).foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -774,7 +774,6 @@ struct MainWindowView: View {
     @FocusState private var searchFocused: Bool
     @AppStorage("mainShowQuotes") private var showQuotes = false
     @State private var showOlder = false
-    @State private var sharing: Session?
     @State private var editingLine: String?
     @State private var editingStart = ""
     @State private var hoveredLine: String?
@@ -859,9 +858,6 @@ struct MainWindowView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .debugPlay)) { n in
             if let t = n.object as? Double { player.play(from: t) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .debugShareSheet)) { n in
-            sharing = (n.object as? String).flatMap { store.session($0) }
         }
         .onChange(of: model.mainShow) { _, show in
             guard let parts = show?.split(separator: ",").map(String.init), let id = parts.first else { return }
@@ -1165,12 +1161,6 @@ struct MainWindowView: View {
                 .buttonStyle(.plain)
                 .help(showQuotes ? L("收起原话") : L("在纪要旁显示原话"))
             }
-            Button { sharing = s } label: {
-                Text("分享…").font(.system(size: 13)).foregroundStyle(Palette.secondary)
-            }
-            .buttonStyle(.plain)
-            .disabled((s.lines.isEmpty && (s.notes?.isEmpty ?? true)) || store.liveID == s.id || importer.status(of: s) != nil)
-            .sheet(item: $sharing) { shared in ShareSheet(session: shared) { sharing = nil } }
             if s.hasAudio, store.liveID != s.id, importer.status(of: s) == nil {
                 Menu {
                     ForEach(sourceLanguages, id: \.locale) { lang in
@@ -1587,7 +1577,7 @@ struct SessionNotesView: View {
                         Text(generating ? L("正在整理纪要…") : live ? L("纪要会在会议进行中自动生成") : L("这场会议还没有纪要"))
                             .font(.system(size: 15, weight: .bold))
                         Text(ling.hasKey ? L("用 \(ling.provider.name) 整理出总结、议题、结论和人名，约半分钟。")
-                                         : L("前往 设置 › AI 服务 填入 Ling 的 API key 后即可生成。"))
+                                         : L("前往 设置 › AI 服务 填入 API key 后即可生成。"))
                             .font(.system(size: 13)).foregroundStyle(Palette.secondary)
                         if !live {
                             HStack(spacing: 8) {
@@ -1800,7 +1790,6 @@ struct LanguageNotice: View {
 extension Notification.Name {
     static let debugPlay = Notification.Name("cicada.debugPlay")
     static let debugMainSearch = Notification.Name("cicada.debugMainSearch")
-    static let debugShareSheet = Notification.Name("cicada.debugShareSheet")
 }
 
 final class WordClick {
