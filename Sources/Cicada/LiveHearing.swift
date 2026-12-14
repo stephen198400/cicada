@@ -95,11 +95,12 @@ enum ScribeWire {
                  URLQueryItem(name: "diarize", value: "true"),
                  URLQueryItem(name: "commit_strategy", value: "turn_prediction"),
                  URLQueryItem(name: "vad_silence_threshold_secs", value: "0.5")]
-        if let language {
-            q.append(URLQueryItem(name: "language_code", value: String(language.prefix(2))))
-        } else {
-            q.append(URLQueryItem(name: "multilang_mode", value: "true"))
-        }
+        let codes = ([language].compactMap { $0 } + sourceLanguages.map(\.code)).map { String($0.prefix(2)) }
+        var seen: Set<String> = []
+        let spoken = codes.filter { seen.insert($0).inserted }
+        q.append(URLQueryItem(name: "multilang_mode", value: "true"))
+        q.append(URLQueryItem(name: "language_code", value: spoken[0]))
+        q += spoken.dropFirst().map { URLQueryItem(name: "secondary_languages", value: $0) }
         q += terms(keyterms).map { URLQueryItem(name: "keyterms", value: $0) }
         c.queryItems = q
         return c.url!

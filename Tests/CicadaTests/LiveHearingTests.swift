@@ -20,7 +20,8 @@ import Testing
         let url = ScribeWire.url(keyterms: ["ADU", "Fremont"], language: nil).absoluteString
         #expect(url.contains("keyterms=ADU&keyterms=Fremont"))
         #expect(url.contains("multilang_mode=true"))
-        #expect(ScribeWire.url(keyterms: [], language: "zh-CN").absoluteString.contains("language_code=zh"))
+        #expect(url.contains("language_code=en&secondary_languages=zh"))
+        #expect(ScribeWire.url(keyterms: [], language: "zh-CN").absoluteString.contains("language_code=zh&secondary_languages=en"))
     }
 
     @Test func scribeEvents() {

@@ -1075,7 +1075,8 @@ final class ListenEngine {
         lastVolatileSent = ""
         detection.clearMismatch()
         modelProblem = nil
-        let stream = LiveStream(engine: engine, key: key, keyterms: keyterms?() ?? [])
+        let fixed: String? = if case .fixed(let lang) = sourceMode { lang.code } else { nil }
+        let stream = LiveStream(engine: engine, key: key, keyterms: keyterms?() ?? [], language: fixed)
         router.attach(stream, replaySeconds: replay)
         recognizer = stream
         resultsTask = Task { [weak self] in
