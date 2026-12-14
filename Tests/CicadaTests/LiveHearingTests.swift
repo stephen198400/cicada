@@ -87,6 +87,9 @@ import Testing
     }
 
     @Test func qwenEvents() {
+        #expect(QwenWire.start(id: "t").contains(#""language_hints":["en","zh"]"#))
+        #expect(QwenWire.start(id: "t", language: "zh-CN").contains(#""language_hints":["zh","en"]"#))
+        #expect((try? JSONSerialization.jsonObject(with: Data(QwenWire.start(id: "t").utf8))) != nil)
         #expect(QwenWire.parse(#"{"header":{"event":"task-started"},"payload":{}}"#) == .started)
         #expect(QwenWire.parse(#"{"header":{"event":"task-failed","error_code":"InvalidApiKey","error_message":"no"}}"#)
                 == .failed("InvalidApiKey: no"))

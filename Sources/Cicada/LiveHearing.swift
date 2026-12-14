@@ -46,6 +46,13 @@ enum LiveText {
     }
 }
 
+extension LiveText {
+    static func spoken(first: String?) -> [String] {
+        var seen: Set<String> = []
+        return ([first].compactMap { $0 } + sourceLanguages.map(\.code)).map { String($0.prefix(2)) }.filter { seen.insert($0).inserted }
+    }
+}
+
 enum ScribeWire {
     struct Word: Equatable {
         var text: String
@@ -95,9 +102,7 @@ enum ScribeWire {
                  URLQueryItem(name: "diarize", value: "true"),
                  URLQueryItem(name: "commit_strategy", value: "turn_prediction"),
                  URLQueryItem(name: "vad_silence_threshold_secs", value: "0.5")]
-        let codes = ([language].compactMap { $0 } + sourceLanguages.map(\.code)).map { String($0.prefix(2)) }
-        var seen: Set<String> = []
-        let spoken = codes.filter { seen.insert($0).inserted }
+        let spoken = LiveText.spoken(first: language)
         q.append(URLQueryItem(name: "multilang_mode", value: "true"))
         q.append(URLQueryItem(name: "language_code", value: spoken[0]))
         q += spoken.dropFirst().map { URLQueryItem(name: "secondary_languages", value: $0) }
@@ -177,10 +182,11 @@ enum QwenWire {
 
     static let url = URL(string: "wss://dashscope.aliyuncs.com/api-ws/v1/inference")!
 
-    static func start(id: String) -> String {
-        "{\"header\":{\"action\":\"run-task\",\"task_id\":\"\(id)\",\"streaming\":\"duplex\"},\"payload\":{\"task_group\":\"audio\","
+    static func start(id: String, language: String? = nil) -> String {
+        let hints = LiveText.spoken(first: language).map { "\"\($0)\"" }.joined(separator: ",")
+        return "{\"header\":{\"action\":\"run-task\",\"task_id\":\"\(id)\",\"streaming\":\"duplex\"},\"payload\":{\"task_group\":\"audio\","
             + "\"task\":\"asr\",\"function\":\"recognition\",\"model\":\"qwen-audio-3.1-asr-flash-streaming\","
-            + "\"parameters\":{\"format\":\"pcm\",\"sample_rate\":16000},\"input\":{}}}"
+            + "\"parameters\":{\"format\":\"pcm\",\"sample_rate\":16000,\"language_hints\":[\(hints)]},\"input\":{}}}"
     }
 
     static func finish(id: String) -> String {
@@ -268,7 +274,7 @@ final class LiveStream: RecognitionStream, @unchecked Sendable {
         idle = DispatchSource.makeTimerSource(queue: queue)
         pcmBuffer.reserveCapacity(16384)
         socket.resume()
-        if engine == .qwen { push(.string(QwenWire.start(id: taskID))) }
+        if engine == .qwen { push(.string(QwenWire.start(id: taskID, language: language))) }
         listen()
         idle.schedule(deadline: .now() + 0.1, repeating: 0.1)
         idle.setEventHandler { [weak self] in self?.pad() }
