@@ -402,7 +402,7 @@ struct MainWindowView: View {
     @State private var query = ""
     @State private var matchIndex = 0
     @State private var view = "both"
-    @State private var tab = "notes"
+    @State private var tab = "transcript"
     @State private var jumpTo: Double?
     @State private var quoteJump: Double?
     @State private var detailWidth: CGFloat = 0
@@ -498,7 +498,7 @@ struct MainWindowView: View {
         .onChange(of: model.mainShow) { _, show in
             guard let parts = show?.split(separator: ",").map(String.init), let id = parts.first else { return }
             selection = id
-            tab = parts.count > 1 ? parts[1] : "notes"
+            tab = parts.count > 1 ? parts[1] : "transcript"
             if parts.count > 2 { view = parts[2] }
         }
     }
@@ -775,8 +775,8 @@ struct MainWindowView: View {
         let importing = importer.status(of: s) != nil
         let active = activeTab(s)
         return HStack(alignment: .center, spacing: 22) {
-            tabButton(L("纪要"), id: "notes", active: active, badge: importing ? L("转完后生成") : nil).disabled(importing)
             tabButton(L("文字记录"), id: "transcript", active: active, count: s.lines.count)
+            tabButton(L("纪要"), id: "notes", active: active, badge: importing ? L("转完后生成") : nil).disabled(importing)
         }
     }
 

@@ -776,7 +776,7 @@ final class AppModel: ObservableObject {
         openMainWindow?()
         if let id, store.session(id) != nil {
             mainShow = nil
-            mainShow = "\(id),notes"
+            mainShow = "\(id),transcript"
         }
     }
 
