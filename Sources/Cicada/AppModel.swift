@@ -769,9 +769,9 @@ final class AppModel: ObservableObject {
 
     func setRunning(_ on: Bool) { on ? start(byUser: true) : requestStop() }
 
-    func requestStop() {
+    func requestStop(endedAt: Date? = nil) {
         let id = store.liveID
-        stop()
+        stop(endedAt: endedAt)
         notesWindow.hide()
         openMainWindow?()
         if let id, store.session(id) != nil {
@@ -1289,7 +1289,7 @@ final class AppModel: ObservableObject {
         var at = w.lastSpeech.addingTimeInterval(5)
         if case .appLeft = reason { at = max(at, Date().addingTimeInterval(-w.config.appGrace)) }
         debugLog("meeting end: ended by itself (\(reason)), end time \(Int(Date().timeIntervalSince(at))) s ago")
-        stop(endedAt: at)
+        if case .appLeft = reason { requestStop(endedAt: at) } else { stop(endedAt: at) }
         autoEnded = true
     }
 

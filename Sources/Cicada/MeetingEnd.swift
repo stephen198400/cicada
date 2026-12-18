@@ -21,7 +21,7 @@ struct MeetingEndWatch: Equatable {
         var silence: Silence = .prompt
         var silenceAfter: TimeInterval = 600
         var countdown: TimeInterval = 60
-        var appGrace: TimeInterval = 30
+        var appGrace: TimeInterval = 4
     }
 
     enum Reason: Equatable {

@@ -19,16 +19,16 @@ import Testing
         var w = watch()
         #expect(w.tick(at: at(10), calls: zoom, said: true) == nil)
         #expect(w.tick(at: at(20), calls: [:], said: true) == nil)
-        #expect(w.pending == .init(reason: .appLeft("Zoom"), deadline: at(50)))
-        #expect(w.tick(at: at(49), calls: [:], said: true) == nil)
-        #expect(w.tick(at: at(50), calls: [:], said: true) == .appLeft("Zoom"))
+        #expect(w.pending == .init(reason: .appLeft("Zoom"), deadline: at(24)))
+        #expect(w.tick(at: at(23), calls: [:], said: true) == nil)
+        #expect(w.tick(at: at(24), calls: [:], said: true) == .appLeft("Zoom"))
     }
 
     @Test func rejoiningWithinTheGraceKeepsGoing() {
         var w = watch()
         _ = w.tick(at: at(10), calls: zoom, said: true)
         _ = w.tick(at: at(20), calls: [:], said: true)
-        #expect(w.tick(at: at(30), calls: zoom, said: true) == nil)
+        #expect(w.tick(at: at(22), calls: zoom, said: true) == nil)
         #expect(w.pending == nil)
     }
 
@@ -36,15 +36,15 @@ import Testing
         var w = watch()
         _ = w.tick(at: at(10), calls: zoom, said: true)
         _ = w.tick(at: at(20), calls: [:], said: true)
-        w.heard(at: at(25))
-        #expect(w.tick(at: at(50), calls: [:], said: true) == .appLeft("Zoom"))
+        w.heard(at: at(22))
+        #expect(w.tick(at: at(24), calls: [:], said: true) == .appLeft("Zoom"))
     }
 
     @Test func keepGoingForgetsTheHangUp() {
         var w = watch()
         _ = w.tick(at: at(10), calls: zoom, said: true)
         _ = w.tick(at: at(20), calls: [:], said: true)
-        w.keepGoing(at: at(30))
+        w.keepGoing(at: at(22))
         #expect(w.tick(at: at(100), calls: [:], said: true) == nil)
         #expect(w.pending == nil)
     }
